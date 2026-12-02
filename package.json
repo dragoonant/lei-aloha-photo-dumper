@@ -1,0 +1,30 @@
+{
+  "name": "lei-aloha-photo-dumper",
+  "version": "0.1.0",
+  "description": "A shared disposable camera web app: guests scan a QR code, shoot, and photos develop at the reveal.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dragoonant/lei-aloha-photo-dumper.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/dragoonant/lei-aloha-photo-dumper/issues"
+  },
+  "homepage": "https://github.com/dragoonant/lei-aloha-photo-dumper#readme",
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "express": "^4.22.3",
+    "multer": "^2.5.0",
+    "qrcode": "^1.5.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  }
+}

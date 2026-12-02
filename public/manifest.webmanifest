@@ -1,0 +1,10 @@
+{
+  "name": "Photo Dump",
+  "short_name": "Photo Dump",
+  "description": "A shared disposable camera for your party.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FBF4EA",
+  "theme_color": "#E0573F",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
