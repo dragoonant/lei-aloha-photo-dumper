@@ -1,4 +1,6 @@
 // TV screen: live slideshow of uploads, round countdown, join QR and winner reveals.
+import * as xmas from './xmas.js';
+import * as sfx from './sfx.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) =>
@@ -57,10 +59,20 @@ function mmss(ms) {
 
 // ---------- decoration ----------
 
-$('.hibiscus g').innerHTML =
-  [0, 72, 144, 216, 288]
-    .map((a) => `<path transform="rotate(${a})" d="M0 0C-9-6-14-20-6-27C-2-30 2-30 6-27C14-20 9-6 0 0Z" fill="#ef6a52"/>`)
-    .join('') + '<circle r="5" fill="#f6b83c"/>';
+xmas.installStarTransition();
+xmas.hangLights($('.lights'));
+xmas.plantTrees($('.corner-tree.left'), 2, { minH: 70, maxH: 100 });
+xmas.plantTrees($('.corner-tree.right'), 2, { minH: 70, maxH: 100 });
+xmas.plantTrees($('.forest'), 7, { minH: 45, maxH: 100 });
+xmas.startSnow($('.snow'));
+
+// A Christmas effect plays over each photo change, unless the previous one is still going.
+let fxBusyUntil = 0;
+function playEffect() {
+  if (Date.now() < fxBusyUntil || state.drawing) return;
+  const name = xmas.nextEffect();
+  fxBusyUntil = Date.now() + xmas.EFFECTS[name]($('.stage .fx'));
+}
 
 // ---------- data ----------
 
@@ -137,6 +149,7 @@ async function nextSlide(immediate = false) {
   const pick = pickNext();
   if (!pick) {
     state.current = null;
+    clearTimeout(state.hideTimer);
     $('.caption').hidden = true;
     for (const el of document.querySelectorAll('.slide')) el.classList.remove('show');
     state.slideTimer = setTimeout(nextSlide, 1500);
@@ -145,6 +158,7 @@ async function nextSlide(immediate = false) {
   const photo = state.byId.get(pick.id);
   const nextLayer = state.layer === 'a' ? 'b' : 'a';
   const el = $(`.slide[data-layer="${nextLayer}"]`);
+  clearTimeout(state.hideTimer);
   const img = $('img', el);
   img.src = photo.fullUrl;
   try {
@@ -155,9 +169,17 @@ async function nextSlide(immediate = false) {
     return;
   }
   $('.bg', el).style.backgroundImage = `url("${photo.thumbUrl}")`;
-  el.classList.add('show');
+  // New photo comes in on top with a festive reveal; the old one stays underneath until it's covered.
+  const prev = $(`.slide[data-layer="${state.layer}"]`);
+  const hadPhoto = prev.classList.contains('show');
+  el.classList.remove('show', ...xmas.TRANSITIONS.map((t) => `t-${t}`));
+  void el.offsetWidth;
+  el.style.zIndex = 2;
+  prev.style.zIndex = 1;
+  el.classList.add('show', `t-${hadPhoto ? xmas.nextTransition() : 'fade'}`);
   el.classList.toggle('kenburns', !pick.isNew);
-  $(`.slide[data-layer="${state.layer}"]`).classList.remove('show');
+  state.hideTimer = setTimeout(() => prev.classList.remove('show'), 1300);
+  if (hadPhoto) playEffect();
   state.layer = nextLayer;
   state.current = photo.id;
   state.recent = [photo.id, ...state.recent].slice(0, Math.min(12, Math.floor(state.photos.length / 2)));
@@ -283,7 +305,7 @@ async function runNextDraw() {
   // Repeat the pool so the spinner has plenty to cycle through.
   const pool = names.length > 1 ? names : [w.name, '…', w.name];
 
-  $('.draw-kicker').textContent = `Round ${round.round} prize drawing`;
+  $('.draw-kicker').textContent = `🎁 Round ${round.round} prize drawing 🎁`;
   $('.draw-result').hidden = true;
   $('.slot').classList.remove('landed');
   overlay.classList.remove('done');
@@ -292,6 +314,7 @@ async function runNextDraw() {
 
   // Slot-machine spin that decelerates onto the winner.
   const slot = $('.slot-name');
+  sfx.drumroll(DRAW_SPIN_MS);
   const start = performance.now();
   let i = Math.floor(Math.random() * pool.length);
   await new Promise((resolve) => {
@@ -319,20 +342,27 @@ async function runNextDraw() {
   if (photo) img.src = photo.fullUrl;
   $('.draw-meta').textContent = `with ${w.entries} ${w.entries === 1 ? 'entry' : 'entries'} in round ${round.round}`;
   $('.draw-result').hidden = false;
+  sfx.crash();
+  sfx.tada();
+  sfx.jingle();
   confetti();
+  const drawFx = $('.draw-fx');
+  xmas.presents(drawFx, 22);
+  setTimeout(() => xmas.sleigh(drawFx, 6500), 700);
 
   await new Promise((r) => setTimeout(r, DRAW_HOLD_MS));
   overlay.classList.remove('show');
   await new Promise((r) => setTimeout(r, 600));
   overlay.hidden = true;
   $('.confetti').innerHTML = '';
+  $('.draw-fx').innerHTML = '';
   nextSlide();
   runNextDraw();
 }
 
 function confetti() {
   const box = $('.confetti');
-  const colors = ['#ef6a52', '#f6b83c', '#3fb3ad', '#fbf4ea', '#ff9ac1'];
+  const colors = ['#e23b3b', '#2fa36b', '#f4c542', '#ffffff', '#c9d2dc', '#ff6b6b'];
   let html = '';
   for (let i = 0; i < 160; i++) {
     const left = Math.random() * 100;
@@ -365,6 +395,29 @@ function toggleFullscreen() {
   else document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
+// ---------- sound ----------
+
+// Browsers only allow audio after the page is clicked or a key is pressed.
+function enableSound() {
+  sfx.unlock();
+  setTimeout(updateSoundHint, 100);
+}
+function updateSoundHint() {
+  $('.sound-hint').hidden = sfx.ready() || sfx.isMuted() || !tvCode || !$('.start').hidden;
+}
+document.addEventListener('pointerdown', enableSound);
+document.addEventListener('keydown', enableSound);
+setInterval(updateSoundHint, 2000);
+
+let noticeTimer;
+function notice(msg) {
+  const el = $('.notice');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (el.hidden = true), 2200);
+}
+
 const startBtn = $('.start');
 startBtn.addEventListener('click', () => {
   toggleFullscreen();
@@ -377,8 +430,22 @@ document.addEventListener('keydown', (e) => {
     toggleFullscreen();
     startBtn.hidden = true;
   }
+  if (e.key === 'm' || e.key === 'M') notice(sfx.toggleMute() ? '🔇 Sound off (M to turn on)' : '🔊 Sound on');
   if (e.key === 'ArrowRight') nextSlide(true);
+  // Preview the winner sounds and effects without a real draw.
+  if (e.key === 't' || e.key === 'T') testReveal();
 });
+
+function testReveal() {
+  sfx.drumroll(2500);
+  setTimeout(() => {
+    sfx.crash();
+    sfx.tada();
+    sfx.jingle();
+    playEffect();
+  }, 2500);
+  notice('🥁 Sound test');
+}
 
 let cursorTimer;
 document.addEventListener('mousemove', () => {
@@ -390,7 +457,6 @@ document.addEventListener('mousemove', () => {
 // ---------- pairing ----------
 
 const pairForm = $('.pair');
-$('.pair .hibiscus g').innerHTML = $('.event .hibiscus g').innerHTML;
 
 function showPairing(error = '') {
   clearInterval(pollTimer);

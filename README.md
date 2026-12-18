@@ -1,4 +1,4 @@
-# Photo Dump — party ice breaker with a shared camera and prize rounds
+# Lei Aloha Photo Game — party ice breaker with a shared camera and prize rounds
 
 Guests scan a QR code, type their name, and shoot photos from their phone's browser, with no app or account. Every photo streams live to a **TV screen**, and every photo uploaded during a **prize round** is a chance to win.
 
@@ -32,7 +32,11 @@ The TV is its own app at **`/tv`**, and guests never see a link to it. On the la
 
 The laptop remembers the pairing across reloads.
 
-**Keys:** **F** toggles full screen, **→** skips to the next photo, and **Shift+D** disconnects the screen. The screen stays awake, the cursor hides itself, and the app reconnects on its own if the Wi-Fi drops.
+**Keys:** **F** toggles full screen, **→** skips to the next photo, **M** mutes or unmutes the sound, **T** plays a quick drumroll test, and **Shift+D** disconnects the screen. The screen stays awake, the cursor hides itself, and the app reconnects on its own if the Wi-Fi drops.
+
+**Christmas theme:** snow falls over the whole screen, lights hang along the top and trees stand in the corners. Each photo change uses a different reveal (star, bauble, gift-wrap, curtain, zoom or fade) together with one of four effects in rotation: Santa's sleigh flying across, reindeer popping up, presents falling, or a forest of trees springing up.
+
+**Sound:** the winner reveal plays a drumroll during the spin, then a cymbal crash, a "ta-da" and sleigh bells. The sounds are generated in the browser, so there are no audio files. Browsers only allow sound after a click on the page, so click **Start TV mode** (or anywhere) once. If sound isn't on yet, the TV shows a small reminder in the corner.
 
 **What the TV code can do:** it only reads the slideshow feed, with no host powers. If it leaks, the host taps **New code**, and any screen using the old code drops back to the pairing screen.
 
@@ -84,6 +88,9 @@ public/            static, no build step
   js/imaging.js    crop/resize, film look, JPEG + thumbnail encoding
   js/api.js        API client, local identity, upload queue
 public/tv.html     TV app at /tv (+ tv.css, js/tv.js)
+  js/xmas.js       Christmas decorations, snow and transition effects (inline SVG)
+  js/sfx.js        synthesized drumroll, crash, ta-da and sleigh bells (Web Audio)
+  img/             logo and app icons
 server.js          Express API + SPA
 contest.js         prize-round rules: round timing, entry caps, weighted draw
 db.js              SQLite schema + queries

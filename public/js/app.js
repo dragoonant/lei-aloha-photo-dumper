@@ -36,10 +36,7 @@ const ICON_PATHS = {
 const icon = (name, cls = '') =>
   `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
 
-const HIBISCUS = `<svg class="hibiscus" viewBox="0 0 64 64" aria-hidden="true">
-  <g transform="translate(32 32)">${[0, 72, 144, 216, 288]
-    .map((a) => `<path transform="rotate(${a})" d="M0 0C-9-6-14-20-6-27C-2-30 2-30 6-27C14-20 9-6 0 0Z" fill="var(--hibiscus)"/>`)
-    .join('')}<circle r="5" fill="var(--sun)"/><path d="M0 0L14 -14" stroke="var(--sun)" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="-14" r="2.2" fill="var(--sun)"/></g></svg>`;
+const LOGO = '<img class="brand-logo" src="/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" width="206" height="115" />';
 
 let toastTimer;
 function toast(msg, kind = '') {
@@ -153,12 +150,13 @@ function route() {
 // ---------- home ----------
 
 function renderHome() {
-  document.title = 'Photo Dump — a shared camera for your party';
+  document.title = 'Lei Aloha Photo Game';
   const mine = identity.events();
   app.innerHTML = `
   <main class="page home">
-    <header class="brand">${HIBISCUS}<span>Photo Dump</span></header>
+    <header class="brand">${LOGO}<span>Lei Aloha<br>Photo Game</span></header>
     <section class="hero">
+      <p class="eyebrow">🎄 Mele Kalikimaka! 🎁</p>
       <h1>One shared camera<br>for the whole party.</h1>
       <p class="lede">Guests scan a QR code and start shooting — no app, no account.
       Every photo pops up on the big screen and is a chance to win a prize.</p>
@@ -199,7 +197,7 @@ function renderHome() {
 // ---------- create ----------
 
 function renderCreate() {
-  document.title = 'New event · Photo Dump';
+  document.title = 'New event · Lei Aloha Photo Game';
   app.innerHTML = `
   <main class="page create">
     <header class="topbar plain"><a href="/" data-link class="icon-btn" aria-label="Back">${icon('left')}</a><h1>New event</h1><span></span></header>
@@ -282,7 +280,7 @@ async function renderEvent(eventId) {
   if (identity.host(eventId) && !event.isHost) identity.setHost(eventId, null);
   if (identity.guest(eventId) && !event.me) identity.setGuest(eventId, null);
   identity.remember(event);
-  document.title = `${event.name} · Photo Dump`;
+  document.title = `${event.name} · Lei Aloha Photo Game`;
 
   if (!event.me) return renderJoin(event);
   renderEventMain(event);
@@ -319,7 +317,7 @@ const pct = (x) => (x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 1
 function renderJoin(event) {
   app.innerHTML = `
   <main class="page join">
-    <header class="brand small">${HIBISCUS}<span>Photo Dump</span></header>
+    <header class="brand small">${LOGO}<span>Lei Aloha Photo Game</span></header>
     <section class="card join-card">
       <p class="eyebrow">You’re invited to shoot</p>
       <h1>${esc(event.name)}</h1>
@@ -399,6 +397,7 @@ function renderEventMain(initialEvent) {
   <div class="event-shell">
     <header class="topbar">
       <a href="/" data-link class="icon-btn" aria-label="Home">${icon('left')}</a>
+      ${LOGO}
       <div class="title"><h1>${esc(state.event.name)}</h1><p class="sub"></p></div>
       <div class="actions">
         <button class="icon-btn" data-act="share" aria-label="Invite guests">${icon('share')}</button>
@@ -628,7 +627,7 @@ function renderEventMain(initialEvent) {
                 <span class="cb-time">${esc(clock(c.roundEndsAt - now()))}</span></div>
               <div class="cb-entries"><span>Host — not in the draw</span></div>`;
     } else if (c.status === 'not_started') {
-      html = `<div class="cb-main">🌺 Prize rounds start soon — warm up!</div>`;
+      html = `<div class="cb-main">🎄 Prize rounds start soon — warm up!</div>`;
     } else {
       html = `<div class="cb-main">Prize rounds are over — keep shooting for the TV!</div>`;
     }
@@ -1015,7 +1014,7 @@ function renderEventMain(initialEvent) {
       ev.target.disabled = true;
       try {
         state.event = { ...state.event, ...(await api.startContest(eventId)) };
-        toast('🌺 Round 1 is on!');
+        toast('🎄 Round 1 is on!');
         await refreshEvent();
       } catch (err) {
         toast(err.message, 'error');
@@ -1071,7 +1070,7 @@ function renderEventMain(initialEvent) {
       `<div class="win-modal"><div class="burst">🏆</div>
         <p class="eyebrow">Round ${round} winner</p>
         <h2>You won!</h2>
-        <p>Find the host to claim your prize. 🌺</p></div>`,
+        <p>Find the host to claim your prize. 🎁</p></div>`,
       { className: 'small' },
     );
   }
@@ -1152,7 +1151,7 @@ function openShare(event, { justCreated = false } = {}) {
   const hostToken = identity.host(event.id);
   const hostLink = hostToken ? `${link}#host=${hostToken}` : null;
   openModal(
-    `${justCreated ? '<p class="eyebrow">Your event is ready 🌺</p>' : ''}
+    `${justCreated ? '<p class="eyebrow">Your event is ready 🎄</p>' : ''}
      <h2>Invite guests</h2>
      <p class="muted">Guests scan this or open the link — no app needed.</p>
      <div class="qr"><img src="/api/events/${esc(event.id)}/qr.svg" alt="QR code for ${esc(event.name)}" width="220" height="220" /></div>
@@ -1205,12 +1204,14 @@ function printCard(event, link) {
     h1 { font-size: 34px; margin: 0 0 6px; }
     p { font-family: system-ui, sans-serif; font-size: 16px; margin: 6px 0; }
     img { width: 260px; height: 260px; margin: 20px auto; display: block; }
+    img.logo { width: 180px; height: auto; margin: 0 auto 12px; }
     .big { font-size: 22px; font-weight: 700; color: #e0573f; font-family: system-ui, sans-serif; }
     .small { color: #7a6656; font-size: 13px; }
   </style></head><body><div class="card">
-    <p class="big">📸 Be our photographer!</p>
+    <img class="logo" src="${location.origin}/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
+    <p class="big">🎄 Lei Aloha Photo Game 📸</p>
     <h1>${esc(event.name)}</h1>
-    <p>Scan to open the shared camera — no app needed.</p>
+    <p>Scan to play — every photo is a chance to win a prize! No app needed.</p>
     <img src="${location.origin}/api/events/${esc(event.id)}/qr.svg" onload="setTimeout(()=>print(),200)" />
     ${event.shotsPerGuest ? `<p>You get <b>${event.shotsPerGuest} shots</b>. Make them count!</p>` : ''}
     ${event.revealAt ? `<p>Photos develop ${esc(fmtWhen(event.revealAt))}.</p>` : ''}

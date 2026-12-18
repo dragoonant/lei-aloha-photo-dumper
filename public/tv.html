@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Photo Dump · TV</title>
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Lei Aloha Photo Game · TV</title>
+    <link rel="icon" href="/img/favicon.png" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/tv.css" />
   </head>
   <body>
@@ -15,10 +15,17 @@
       <main class="stage">
         <div class="slide" data-layer="a"><div class="bg"></div><img alt="" /></div>
         <div class="slide" data-layer="b"><div class="bg"></div><img alt="" /></div>
+        <div class="decor" aria-hidden="true">
+          <svg class="lights" viewBox="0 0 1000 60" preserveAspectRatio="none"></svg>
+          <div class="corner-tree left"></div>
+          <div class="corner-tree right"></div>
+        </div>
+        <div class="fx" aria-hidden="true"></div>
         <div class="caption" hidden><span class="new-tag">New</span><span class="who"></span></div>
         <div class="empty" hidden>
           <div class="empty-inner">
-            <p class="kicker">The big screen is waiting</p>
+            <img class="empty-logo" src="/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
+            <p class="xmas-title">Mele Kalikimaka!</p>
             <h1>Take the first photo!</h1>
             <img class="empty-qr" alt="QR code to join" />
             <p class="empty-hint">Scan with your phone camera — no app needed</p>
@@ -28,8 +35,11 @@
 
       <aside class="side">
         <header class="event">
-          <svg class="hibiscus" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(32 32)"></g></svg>
-          <h1 class="event-name"></h1>
+          <img class="logo" src="/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
+          <div>
+            <p class="app-name">Lei Aloha Photo Game</p>
+            <h1 class="event-name"></h1>
+          </div>
         </header>
 
         <section class="status"></section>
@@ -44,9 +54,10 @@
         </section>
 
         <section class="winners" hidden>
-          <h2>Winners</h2>
+          <h2>🎁 Winners</h2>
           <ol></ol>
         </section>
+        <div class="forest" aria-hidden="true"></div>
       </aside>
 
       <footer class="strip"></footer>
@@ -63,13 +74,15 @@
             </div>
           </div>
         </div>
+        <div class="fx draw-fx"></div>
         <div class="confetti"></div>
       </div>
+      <canvas class="snow" aria-hidden="true"></canvas>
 
       <form class="pair" hidden autocomplete="off">
         <div class="pair-inner">
-          <svg class="hibiscus big" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(32 32)"></g></svg>
-          <p class="kicker">Photo Dump TV</p>
+          <img class="pair-logo" src="/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
+          <p class="kicker">Lei Aloha Photo Game · TV</p>
           <h1>Connect this screen</h1>
           <p class="pair-help">On the host’s phone, open <b>Prizes</b> and find the <b>TV code</b>.</p>
           <input name="code" maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" aria-label="TV code" />
@@ -79,9 +92,11 @@
       </form>
 
       <div class="offline" hidden>Reconnecting…</div>
+      <div class="notice" hidden></div>
+      <button class="sound-hint" hidden>🔇 Click anywhere to turn on the drumroll sound</button>
       <button class="start" hidden>
         <span class="start-title">Start TV mode</span>
-        <span class="start-sub">Click to go full screen · F toggles full screen · Shift+D disconnects this screen</span>
+        <span class="start-sub">Click to go full screen and turn on sound · F full screen · M mute · T test the drumroll · Shift+D disconnect</span>
       </button>
     </div>
     <script type="module" src="/js/tv.js"></script>

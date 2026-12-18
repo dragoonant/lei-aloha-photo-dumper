@@ -550,7 +550,7 @@ app.use((err, req, res, next) => {
 if (require.main === module) {
   db.init(path.join(DATA_DIR, 'photodump.db'));
   const server = app.listen(PORT, () => {
-    console.log(`Photo dump running on http://localhost:${PORT}`);
+    console.log(`Lei Aloha Photo Game running on http://localhost:${PORT}`);
     console.log(`Data: ${DATA_DIR} (${STORAGE}) · ${db.countEvents()} events stored`);
   });
   // Close the database cleanly when the platform stops us (e.g. on redeploy).
