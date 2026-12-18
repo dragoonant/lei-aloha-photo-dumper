@@ -47,8 +47,8 @@ npm test           # API tests
 | Env var      | Default  | Purpose |
 |--------------|----------|---------|
 | `PORT`       | `3000`   | HTTP port |
-| `DATA_DIR`   | `./data` | Where the SQLite DB and photos are stored. Put this on a persistent disk. |
-| `PUBLIC_URL` | (auto)   | Base URL used in QR codes, e.g. `https://photos.example.com`. Set it when running behind a proxy. |
+| `DATA_DIR`   | `./data` | Where the SQLite DB and photos are stored. Put this on a persistent disk. On Railway the attached volume's path (`RAILWAY_VOLUME_MOUNT_PATH`) is used automatically. |
+| `PUBLIC_URL` | (auto)   | Base URL for QR codes, e.g. `https://photos.example.com`. Normally unnecessary: the QR uses whatever address the page was opened on. |
 
 ### Testing on your phone
 

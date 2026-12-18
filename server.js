@@ -11,7 +11,10 @@ const db = require('./db');
 const contest = require('./contest');
 
 const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+// Railway sets RAILWAY_VOLUME_MOUNT_PATH when a volume is attached, so prefer it.
+const DATA_DIR = path.resolve(
+  process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR || path.join(__dirname, 'data'),
+);
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
