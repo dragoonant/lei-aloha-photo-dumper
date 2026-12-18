@@ -4,7 +4,25 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const eventId = location.pathname.match(/^\/e\/([a-z0-9]+)/i)?.[1]?.toLowerCase();
+// The TV is paired with a private code from the host's phone (/tv/ABCDEFGH or typed in).
+const STORE_KEY = 'pd:tv-code';
+const store = {
+  get: () => {
+    try {
+      return localStorage.getItem(STORE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (v) => {
+    try {
+      v ? localStorage.setItem(STORE_KEY, v) : localStorage.removeItem(STORE_KEY);
+    } catch {}
+  },
+};
+const cleanCode = (raw) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+let tvCode = cleanCode(location.pathname.match(/^\/tv\/([\w-]+)/)?.[1]) || store.get();
+let pollTimer = null;
 const POLL_MS = 2500;
 const DWELL_NEW_MS = 6000; // a fresh upload stays up this long
 const DWELL_FAST_MS = 3500; // ...or this long when a burst of uploads is queued
@@ -47,9 +65,10 @@ $('.hibiscus g').innerHTML =
 // ---------- data ----------
 
 async function poll() {
+  if (!tvCode) return;
   try {
-    const res = await fetch(`/api/events/${eventId}/tv`, { cache: 'no-store' });
-    if (res.status === 404) return fatal('Event not found — check the link.');
+    const res = await fetch(`/api/tv/${tvCode}`, { cache: 'no-store' });
+    if (res.status === 404) return showPairing('That TV code didn’t work — it may have been changed. Enter the current one.');
     if (!res.ok) throw new Error(res.status);
     const data = await res.json();
     state.skew = data.now - Date.now();
@@ -347,13 +366,13 @@ function toggleFullscreen() {
 }
 
 const startBtn = $('.start');
-startBtn.hidden = !!document.fullscreenElement;
 startBtn.addEventListener('click', () => {
   toggleFullscreen();
   keepAwake();
   startBtn.hidden = true;
 });
 document.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   if (e.key === 'f' || e.key === 'F') {
     toggleFullscreen();
     startBtn.hidden = true;
@@ -368,16 +387,73 @@ document.addEventListener('mousemove', () => {
   cursorTimer = setTimeout(() => document.body.classList.add('no-cursor'), 2500);
 });
 
-function fatal(msg) {
-  document.body.innerHTML = `<div class="fatal"><h1>${esc(msg)}</h1></div>`;
+// ---------- pairing ----------
+
+const pairForm = $('.pair');
+$('.pair .hibiscus g').innerHTML = $('.event .hibiscus g').innerHTML;
+
+function showPairing(error = '') {
+  clearInterval(pollTimer);
+  pollTimer = null;
+  tvCode = null;
+  store.set(null);
+  history.replaceState(null, '', '/tv');
+  $('.start').hidden = true;
+  $('.pair-error').textContent = error;
+  pairForm.hidden = false;
+  document.body.classList.add('pairing');
+  pairForm.code.value = '';
+  pairForm.code.focus();
 }
+
+async function connect(code) {
+  const res = await fetch(`/api/tv/${code}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(res.status === 404 ? 'That code didn’t match an event. Check it and try again.' : 'Couldn’t reach the server.');
+  tvCode = code;
+  store.set(code);
+  // Keep the code out of the address bar.
+  history.replaceState(null, '', '/tv');
+  pairForm.hidden = true;
+  document.body.classList.remove('pairing');
+  state.first = true;
+  ingest(await res.json());
+  $('.start').hidden = !!document.fullscreenElement;
+  clearInterval(pollTimer);
+  pollTimer = setInterval(poll, POLL_MS);
+  keepAwake();
+}
+
+pairForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = cleanCode(pairForm.code.value);
+  if (code.length !== 8) {
+    $('.pair-error').textContent = 'TV codes are 8 characters, like ABCD-EFGH.';
+    return;
+  }
+  const btn = $('button', pairForm);
+  btn.disabled = true;
+  try {
+    await connect(code);
+  } catch (err) {
+    $('.pair-error').textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Auto-format as ABCD-EFGH while typing.
+pairForm.code.addEventListener('input', () => {
+  $('.pair-error').textContent = '';
+  const c = cleanCode(pairForm.code.value).slice(0, 8);
+  pairForm.code.value = c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.shiftKey && (e.key === 'D' || e.key === 'd') && !pairForm.contains(e.target)) showPairing();
+});
 
 // ---------- go ----------
 
-if (!eventId) fatal('Missing event code');
-else {
-  poll();
-  setInterval(poll, POLL_MS);
-  setInterval(renderStatus, 250);
-  keepAwake();
-}
+setInterval(renderStatus, 250);
+if (tvCode) connect(tvCode).catch((err) => showPairing(err.message));
+else showPairing();

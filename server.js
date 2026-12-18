@@ -38,6 +38,24 @@ function eventCode() {
   return s;
 }
 
+// TV pairing codes: 8 chars, uppercase, no look-alikes (shown as ABCD-EFGH).
+const TV_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newTvCode() {
+  let s;
+  do {
+    s = '';
+    for (const b of crypto.randomBytes(8)) s += TV_CHARS[b % TV_CHARS.length];
+  } while (db.getEventByTvCode(s));
+  return s;
+}
+const normalizeTvCode = (raw) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Older events predate TV codes; give them one on first use. */
+function ensureTvCode(event) {
+  if (event.tv_code) return event;
+  return db.updateEvent(event.id, { tv_code: newTvCode() });
+}
+
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const ab = Buffer.from(a);
@@ -160,8 +178,9 @@ app.post('/api/events', (req, res) => {
     round_minutes: clampInt(req.body.roundMinutes, 1, 240, 15),
     round_count: clampInt(req.body.roundCount, 1, 50, 4),
     max_entries: clampInt(req.body.maxEntries, 1, 100, 5),
+    tv_code: newTvCode(),
   });
-  res.status(201).json({ ...publicEvent(event), hostToken: event.host_token });
+  res.status(201).json({ ...publicEvent(event), hostToken: event.host_token, tvCode: event.tv_code });
 });
 
 app.get('/api/events/:eventId', loadEvent, (req, res) => {
@@ -180,7 +199,10 @@ app.get('/api/events/:eventId', loadEvent, (req, res) => {
       wins: state.rounds.filter((r) => r.winner?.guestId === g.id).map((r) => r.round),
     };
   }
-  if (req.isHost) extra.entrants = entrantsByRound(event, state);
+  if (req.isHost) {
+    extra.entrants = entrantsByRound(event, state);
+    extra.tvCode = ensureTvCode(event).tv_code;
+  }
   res.json(publicEvent(event, extra));
 });
 
@@ -297,20 +319,32 @@ app.post('/api/events/:eventId/rounds/:round/draw', loadEvent, requireHost, (req
   });
 });
 
-// Everything the TV screen needs in one poll.
-app.get('/api/events/:eventId/tv', loadEvent, (req, res) => {
-  const event = req.event;
+// ---------- TV app ----------
+// The TV is paired with a private code the host sees on their phone. It grants
+// read-only access to the slideshow feed (no host powers), and guests never see it.
+
+app.get('/api/tv/:code', (req, res) => {
+  const code = normalizeTvCode(req.params.code);
+  const event = code.length === 8 ? db.getEventByTvCode(code) : null;
+  if (!event) return bad(res, 404, 'That TV code doesn’t match an event');
   const state = contest.contestState(event, Date.now(), db.listDraws(event.id));
-  const visible = isRevealed(event) || req.isHost;
-  const photos = visible
-    ? db
-        .listPhotos(event.id)
-        .filter((p) => !p.hidden)
-        .sort((a, b) => a.created_at - b.created_at)
-        .map((p) => publicPhoto(p))
-    : [];
+  const withCode = (url) => `${url}?tv=${code}`;
+  const photos = db
+    .listPhotos(event.id)
+    .filter((p) => !p.hidden)
+    .sort((a, b) => a.created_at - b.created_at)
+    .map((p) => {
+      const out = publicPhoto(p);
+      return { ...out, thumbUrl: withCode(out.thumbUrl), fullUrl: withCode(out.fullUrl) };
+    });
   res.set('Cache-Control', 'no-store');
   res.json({ ...publicEvent(event), contest: state, photos, entrants: entrantsByRound(event, state) });
+});
+
+// Host can issue a new TV code (e.g. if it was shared by mistake); the old one stops working.
+app.post('/api/events/:eventId/tv-code', loadEvent, requireHost, (req, res) => {
+  const event = db.updateEvent(req.event.id, { tv_code: newTvCode() });
+  res.json({ tvCode: event.tv_code });
 });
 
 // ---------- guests ----------
@@ -426,6 +460,8 @@ app.patch('/api/events/:eventId/photos/:photoId', loadEvent, requireHost, (req, 
 function canViewPhoto(req, photo, event) {
   const host = safeEqual(req.get('x-host-token') || String(req.query.h || ''), event.host_token);
   if (host) return true;
+  const tv = event.tv_code && safeEqual(normalizeTvCode(req.query.tv), event.tv_code);
+  if (tv) return !photo.hidden;
   return isRevealed(event) && !photo.hidden;
 }
 
@@ -480,7 +516,7 @@ app.get('/api/events/:eventId/download.zip', loadEvent, (req, res) => {
 // ---------- static + SPA ----------
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
-app.get('/e/:eventId/tv', (req, res) => res.sendFile(path.join(__dirname, 'public', 'tv.html')));
+app.get(['/tv', '/tv/:code'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'tv.html')));
 app.get(['/', '/new', '/e/:eventId', '/e/:eventId/*'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });

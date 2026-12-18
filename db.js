@@ -23,6 +23,7 @@ const MIGRATIONS = {
     round_count: 'INTEGER NOT NULL DEFAULT 4',
     max_entries: 'INTEGER NOT NULL DEFAULT 5',
     contest_started_at: 'INTEGER',
+    tv_code: 'TEXT', // private pairing code for the TV app
   },
   guests: { is_host: 'INTEGER NOT NULL DEFAULT 0' },
   photos: {
@@ -97,14 +98,16 @@ function init(file) {
   `);
   migrate();
   db.exec('CREATE INDEX IF NOT EXISTS photos_round ON photos(event_id, round)');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS events_tv_code ON events(tv_code) WHERE tv_code IS NOT NULL');
 
   Object.assign(q, {
     getEvent: db.prepare('SELECT * FROM events WHERE id = ?'),
     insertEvent: db.prepare(`
       INSERT INTO events (id, name, host_token, reveal_at, shots_per_guest, allow_library, film_look,
-                          round_minutes, round_count, max_entries, created_at)
+                          round_minutes, round_count, max_entries, tv_code, created_at)
       VALUES (:id, :name, :host_token, :reveal_at, :shots_per_guest, :allow_library, :film_look,
-              :round_minutes, :round_count, :max_entries, :created_at)`),
+              :round_minutes, :round_count, :max_entries, :tv_code, :created_at)`),
+    getEventByTvCode: db.prepare('SELECT * FROM events WHERE tv_code = ?'),
     deleteEvent: db.prepare('DELETE FROM events WHERE id = ?'),
     countGuests: db.prepare('SELECT COUNT(*) AS n FROM guests WHERE event_id = ?'),
     getGuestByToken: db.prepare('SELECT * FROM guests WHERE event_id = ? AND token = ?'),
@@ -155,6 +158,7 @@ const EVENT_FIELDS = [
   'round_count',
   'max_entries',
   'contest_started_at',
+  'tv_code',
 ];
 
 function tx(fn) {
@@ -174,8 +178,9 @@ module.exports = {
   tx,
 
   getEvent: (id) => q.getEvent.get(id),
+  getEventByTvCode: (code) => q.getEventByTvCode.get(code),
   createEvent(e) {
-    q.insertEvent.run({ round_minutes: 15, round_count: 4, max_entries: 5, ...e, created_at: Date.now() });
+    q.insertEvent.run({ round_minutes: 15, round_count: 4, max_entries: 5, tv_code: null, ...e, created_at: Date.now() });
     return q.getEvent.get(e.id);
   },
   updateEvent(id, patch) {

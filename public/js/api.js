@@ -78,6 +78,7 @@ export const api = {
   moderatePhoto: (id, photoId, flags) =>
     request('PATCH', `/api/events/${id}/photos/${photoId}`, { eventId: id, body: flags }),
   startContest: (id) => request('POST', `/api/events/${id}/contest/start`, { eventId: id, body: {} }),
+  newTvCode: (id) => request('POST', `/api/events/${id}/tv-code`, { eventId: id, body: {} }),
   resetContest: (id) => request('POST', `/api/events/${id}/contest/reset`, { eventId: id, body: {} }),
   draw: (id, round, redraw = false) =>
     request('POST', `/api/events/${id}/rounds/${round}/draw`, { eventId: id, body: { redraw } }),

@@ -18,13 +18,23 @@ Guests scan a QR code, type their name, and shoot photos from their phone's brow
 |---|---|---|
 | **Phone app** `/e/<code>` | Guests | Camera with a live round bar ("Round 2 of 4 · 9:42 · ■■■□□ 3/5 entries"), album, and a "You won!" alert |
 | **Prizes tab** | Host | Start rounds, live entrant list, Draw / Redraw, add rounds, reset, link to the TV |
-| **TV** `/e/<code>/tv` | Laptop on HDMI | Full-screen slideshow (new uploads first), round countdown and entry count, join QR, "winner coming up" banner, winner reveal with confetti, winners list |
+| **TV app** `/tv` | Laptop on HDMI, paired with a private TV code | Full-screen slideshow (new uploads first), round countdown and entry count, join QR, "winner coming up" banner, winner reveal with confetti, winners list |
 
 **Moderation:** in the album viewer the host can **Hide** a photo, which takes it off the TV and out of the draw, or **Disqualify** it, which keeps it on the TV but removes the entry (for old camera-roll photos, say).
 
 ### Running the TV
 
-Open the host's Prizes tab, tap **Open TV screen**, and send that link to the laptop connected to the TV. Click once to go full screen; **F** toggles full screen and **→** skips to the next photo. The screen stays awake, the cursor hides itself, and it reconnects on its own if the Wi-Fi drops.
+The TV is its own app at **`/tv`**, and guests never see a link to it. On the laptop connected to the TV:
+
+1. Go to `https://<your-site>/tv`.
+2. Enter the **TV code** from the host's **Prizes** tab, e.g. `R4A5-SHBZ`. The host can also tap **Copy TV link** and send `/tv/<code>` to the laptop.
+3. Click once to go full screen.
+
+The laptop remembers the pairing across reloads.
+
+**Keys:** **F** toggles full screen, **→** skips to the next photo, and **Shift+D** disconnects the screen. The screen stays awake, the cursor hides itself, and the app reconnects on its own if the Wi-Fi drops.
+
+**What the TV code can do:** it only reads the slideshow feed, with no host powers. If it leaks, the host taps **New code**, and any screen using the old code drops back to the pairing screen.
 
 ## Other features
 
@@ -73,7 +83,7 @@ public/            static, no build step
   js/camera.js     getUserMedia viewfinder
   js/imaging.js    crop/resize, film look, JPEG + thumbnail encoding
   js/api.js        API client, local identity, upload queue
-public/tv.html     TV screen (+ tv.css, js/tv.js)
+public/tv.html     TV app at /tv (+ tv.css, js/tv.js)
 server.js          Express API + SPA
 contest.js         prize-round rules: round timing, entry caps, weighted draw
 db.js              SQLite schema + queries

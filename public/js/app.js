@@ -963,10 +963,21 @@ function renderEventMain(initialEvent) {
     <section class="prizes">
       ${hero}
       ${rounds ? `<ul class="card rounds">${rounds}</ul>` : ''}
-      <div class="card tv-card">
-        <div><b>TV screen</b><p class="muted">Open this on the laptop plugged into the TV, then press F to go full screen.</p></div>
-        <a class="btn primary" href="/e/${esc(e.id)}/tv" target="_blank" rel="noopener">${icon('tv')} Open TV screen</a>
-      </div>
+      ${
+        e.tvCode
+          ? `<div class="card tv-card">
+        <div class="tv-head">${icon('tv')}<b>TV screen</b><span class="tag">Host only</span></div>
+        <p class="muted">On the laptop plugged into the TV, go to <b class="mono">${esc(location.host)}/tv</b> and enter this code:</p>
+        <p class="tv-code">${esc(e.tvCode.slice(0, 4))}-${esc(e.tvCode.slice(4))}</p>
+        <div class="row">
+          <button class="btn ghost small" data-act="copy-tv">${icon('copy')} Copy TV link</button>
+          <a class="btn ghost small" href="/tv/${esc(e.tvCode)}" target="_blank" rel="noopener">Open here</a>
+          <button class="btn ghost small" data-act="new-tv">New code</button>
+        </div>
+        <p class="hint">Guests never see this. The code only shows the slideshow — it can’t start rounds or draw winners.</p>
+      </div>`
+          : ''
+      }
       ${
         c.status !== 'not_started'
           ? `<div class="row prize-tools">
@@ -979,6 +990,26 @@ function renderEventMain(initialEvent) {
     </section>`;
 
     const act = (sel, fn) => $(sel, body)?.addEventListener('click', fn);
+    act('[data-act=copy-tv]', async () => {
+      const link = `${location.origin}/tv/${e.tvCode}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        toast('TV link copied — send it to the laptop');
+      } catch {
+        toast(link);
+      }
+    });
+    act('[data-act=new-tv]', async () => {
+      if (!(await confirmDialog('Make a new TV code? Any screen using the current code disconnects and needs the new one.', { confirmLabel: 'New code' }))) return;
+      try {
+        const { tvCode } = await api.newTvCode(eventId);
+        state.event.tvCode = tvCode;
+        toast('New TV code ready');
+        renderPrizes();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
     act('[data-act=start]', async (ev) => {
       if (!(await confirmDialog(`Start round 1 now? ${c.roundCount} rounds of ${c.roundMinutes} minutes will run back-to-back.`, { confirmLabel: 'Start', danger: false }))) return;
       ev.target.disabled = true;

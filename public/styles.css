@@ -1383,14 +1383,32 @@ a:focus-visible {
   color: #fff;
 }
 .tv-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  display: grid;
+  gap: 10px;
 }
 .tv-card p {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 14px;
+}
+.tv-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tv-head .tag {
+  margin-left: auto;
+}
+.mono {
+  font-family: ui-monospace, 'Courier New', monospace;
+}
+.tv-code {
+  font: 700 34px/1 ui-monospace, 'Courier New', monospace !important;
+  letter-spacing: 0.12em;
+  text-align: center;
+  padding: 14px 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sun) 18%, var(--paper));
+  user-select: all;
 }
 .tv-card .btn,
 .rr-right .btn {

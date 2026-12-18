@@ -66,10 +66,22 @@
         <div class="confetti"></div>
       </div>
 
+      <form class="pair" hidden autocomplete="off">
+        <div class="pair-inner">
+          <svg class="hibiscus big" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(32 32)"></g></svg>
+          <p class="kicker">Photo Dump TV</p>
+          <h1>Connect this screen</h1>
+          <p class="pair-help">On the host’s phone, open <b>Prizes</b> and find the <b>TV code</b>.</p>
+          <input name="code" maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" aria-label="TV code" />
+          <button type="submit">Connect</button>
+          <p class="pair-error" role="alert"></p>
+        </div>
+      </form>
+
       <div class="offline" hidden>Reconnecting…</div>
       <button class="start" hidden>
         <span class="start-title">Start TV mode</span>
-        <span class="start-sub">Click to go full screen · press F to toggle later</span>
+        <span class="start-sub">Click to go full screen · F toggles full screen · Shift+D disconnects this screen</span>
       </button>
     </div>
     <script type="module" src="/js/tv.js"></script>

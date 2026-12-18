@@ -193,6 +193,11 @@ test('serves the QR code and the SPA routes', async () => {
     assert.equal(r.status, 200);
     assert.match(r.text, /<div id="app">/);
   }
+  for (const p of ['/tv', '/tv/ABCDEFGH']) {
+    const r = await call('GET', p);
+    assert.equal(r.status, 200);
+    assert.match(r.text, /<div id="tv">/);
+  }
 });
 
 // ---------- prize rounds ----------
@@ -206,6 +211,7 @@ async function contestSetup() {
   const noa = await call('POST', `/api/events/${id}/guests`, { body: { name: 'Noa' } });
   return {
     id,
+    tvCode: ev.json.tvCode,
     host: { ...hostToken, 'x-guest-token': hostGuest.json.token },
     kai: { 'x-guest-token': kai.json.token },
     noa: { 'x-guest-token': noa.json.token },
@@ -285,7 +291,7 @@ test('prize rounds: entries, caps, draws, redraws and host exclusion', async () 
 });
 
 test('prize rounds: hide and disqualify', async () => {
-  const { id, host, kai, noa } = await contestSetup();
+  const { id, tvCode, host, kai, noa } = await contestSetup();
   await call('POST', `/api/events/${id}/contest/start`, { headers: host });
   const k = await upload(id, kai);
   const n1 = await upload(id, noa);
@@ -296,14 +302,14 @@ test('prize rounds: hide and disqualify', async () => {
   // Disqualified: still on TV, no longer an entry.
   const dq = await call('PATCH', `/api/events/${id}/photos/${pid}`, { headers: host, body: { disqualified: true } });
   assert.equal(dq.json.disqualified, true);
-  let tv = await call('GET', `/api/events/${id}/tv`);
+  let tv = await call('GET', `/api/tv/${tvCode}`);
   assert.ok(tv.json.photos.some((p) => p.id === pid));
   assert.deepEqual(tv.json.entrants[1].map((e) => e.name), ['Kai']);
 
   // Hidden: off the TV, out of guest album, image blocked for guests.
   const kid = k.json.photo.id;
   await call('PATCH', `/api/events/${id}/photos/${kid}`, { headers: host, body: { hidden: true } });
-  tv = await call('GET', `/api/events/${id}/tv`);
+  tv = await call('GET', `/api/tv/${tvCode}`);
   assert.ok(!tv.json.photos.some((p) => p.id === kid));
   assert.deepEqual(tv.json.entrants[1], []);
   const guestList = await call('GET', `/api/events/${id}/photos`, { headers: noa });
@@ -319,7 +325,7 @@ test('prize rounds: hide and disqualify', async () => {
 });
 
 test('prize rounds: reset clears winners and entries; round count can grow', async () => {
-  const { id, host, kai } = await contestSetup();
+  const { id, tvCode, host, kai } = await contestSetup();
   await call('POST', `/api/events/${id}/contest/start`, { headers: host });
   await upload(id, kai);
   db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
@@ -332,6 +338,44 @@ test('prize rounds: reset clears winners and entries; round count can grow', asy
 
   const reset = await call('POST', `/api/events/${id}/contest/reset`, { headers: host });
   assert.equal(reset.json.contest.status, 'not_started');
-  const tv = await call('GET', `/api/events/${id}/tv`);
+  const tv = await call('GET', `/api/tv/${tvCode}`);
   assert.ok(tv.json.photos.every((p) => p.round === null));
+});
+
+test('TV app: private pairing code, host-only, revocable', async () => {
+  const { id, tvCode, host, kai } = await contestSetup();
+  assert.match(tvCode, /^[A-Z0-9]{8}$/);
+
+  // Guests never learn the code; the host does.
+  assert.equal((await call('GET', `/api/events/${id}`, { headers: kai })).json.tvCode, undefined);
+  assert.equal((await call('GET', `/api/events/${id}`, { headers: host })).json.tvCode, tvCode);
+
+  // The old event-code TV feed is gone; a wrong code gets nothing.
+  assert.equal((await call('GET', `/api/events/${id}/tv`)).status, 404);
+  assert.equal((await call('GET', `/api/tv/ABCDEFGH`)).status, 404);
+
+  // Codes are forgiving about case and dashes (ABCD-EFGH).
+  const pretty = `${tvCode.slice(0, 4).toLowerCase()}-${tvCode.slice(4)}`;
+  const tv = await call('GET', `/api/tv/${pretty}`);
+  assert.equal(tv.status, 200);
+  assert.equal(tv.json.id, id);
+  assert.equal(tv.json.hostToken, undefined);
+
+  // TV image URLs work even when photos are hidden from guests until a reveal.
+  await call('PATCH', `/api/events/${id}`, { headers: host, body: { revealAt: Date.now() + 3600e3 } });
+  const up = await upload(id, kai);
+  const feed = await call('GET', `/api/tv/${tvCode}`);
+  const photo = feed.json.photos.find((p) => p.id === up.json.photo.id);
+  assert.equal((await call('GET', photo.fullUrl)).status, 200);
+  assert.equal((await call('GET', `/api/photos/${photo.id}/full`)).status, 403);
+
+  // The TV code can't do host things.
+  assert.equal((await call('POST', `/api/events/${id}/contest/start?tv=${tvCode}`)).status, 403);
+
+  // Regenerating revokes the old code.
+  assert.equal((await call('POST', `/api/events/${id}/tv-code`, { headers: kai })).status, 403);
+  const fresh = await call('POST', `/api/events/${id}/tv-code`, { headers: host });
+  assert.notEqual(fresh.json.tvCode, tvCode);
+  assert.equal((await call('GET', `/api/tv/${tvCode}`)).status, 404);
+  assert.equal((await call('GET', `/api/tv/${fresh.json.tvCode}`)).status, 200);
 });
