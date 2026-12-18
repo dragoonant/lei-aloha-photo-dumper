@@ -192,6 +192,8 @@ module.exports = {
     return q.getEvent.get(id);
   },
   deleteEvent: (id) => q.deleteEvent.run(id),
+  countEvents: () => db.prepare('SELECT COUNT(*) AS n FROM events').get().n,
+  close: () => db?.close(),
 
   countGuests: (eventId) => q.countGuests.get(eventId).n,
   getGuestByToken: (eventId, token) => q.getGuestByToken.get(eventId, token),

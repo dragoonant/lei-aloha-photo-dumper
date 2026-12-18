@@ -15,6 +15,13 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(
   process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR || path.join(__dirname, 'data'),
 );
+// Where data lives, for the startup log and /api/health.
+const STORAGE = process.env.RAILWAY_VOLUME_MOUNT_PATH
+  ? 'Railway volume'
+  : process.env.RAILWAY_ENVIRONMENT
+    ? 'TEMPORARY container disk — attach a Railway volume or data is lost on every deploy!'
+    : 'local disk';
+
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -513,6 +520,17 @@ app.get('/api/events/:eventId/download.zip', loadEvent, (req, res) => {
   zip.finalize();
 });
 
+// Quick check that storage survives deploys: open /api/health in a browser.
+app.get('/api/health', (req, res) => {
+  res.set('Cache-Control', 'no-store').json({
+    ok: true,
+    storage: STORAGE,
+    persistent: !process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_VOLUME_MOUNT_PATH,
+    events: db.countEvents(),
+    upSince: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+  });
+});
+
 // ---------- static + SPA ----------
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
@@ -531,7 +549,18 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   db.init(path.join(DATA_DIR, 'photodump.db'));
-  app.listen(PORT, () => console.log(`Photo dump running on http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => {
+    console.log(`Photo dump running on http://localhost:${PORT}`);
+    console.log(`Data: ${DATA_DIR} (${STORAGE}) · ${db.countEvents()} events stored`);
+  });
+  // Close the database cleanly when the platform stops us (e.g. on redeploy).
+  const shutdown = () => {
+    server.close();
+    db.close();
+    process.exit(0);
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 module.exports = { app };
