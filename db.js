@@ -16,6 +16,31 @@ const { DatabaseSync } = require('node:sqlite');
 let db;
 const q = {};
 
+// Columns added after the first release; added in place on older databases.
+const MIGRATIONS = {
+  events: {
+    round_minutes: 'INTEGER NOT NULL DEFAULT 15',
+    round_count: 'INTEGER NOT NULL DEFAULT 4',
+    max_entries: 'INTEGER NOT NULL DEFAULT 5',
+    contest_started_at: 'INTEGER',
+  },
+  guests: { is_host: 'INTEGER NOT NULL DEFAULT 0' },
+  photos: {
+    round: 'INTEGER',
+    hidden: 'INTEGER NOT NULL DEFAULT 0',
+    disqualified: 'INTEGER NOT NULL DEFAULT 0',
+  },
+};
+
+function migrate() {
+  for (const [table, cols] of Object.entries(MIGRATIONS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [col, def] of Object.entries(cols)) {
+      if (!have.has(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    }
+  }
+}
+
 function init(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   db = new DatabaseSync(file);
@@ -55,21 +80,39 @@ function init(file) {
     );
     CREATE INDEX IF NOT EXISTS photos_event ON photos(event_id, taken_at);
     CREATE INDEX IF NOT EXISTS photos_guest ON photos(guest_id);
+
+    -- One row per prize drawing. A redraw voids the previous row for that round.
+    CREATE TABLE IF NOT EXISTS draws (
+      id         TEXT PRIMARY KEY,
+      event_id   TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      round      INTEGER NOT NULL,
+      guest_id   TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+      photo_id   TEXT REFERENCES photos(id) ON DELETE SET NULL,
+      entries    INTEGER NOT NULL,
+      chance     REAL NOT NULL,           -- the winner's probability at draw time
+      voided     INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS draws_event ON draws(event_id, round);
   `);
+  migrate();
+  db.exec('CREATE INDEX IF NOT EXISTS photos_round ON photos(event_id, round)');
 
   Object.assign(q, {
     getEvent: db.prepare('SELECT * FROM events WHERE id = ?'),
     insertEvent: db.prepare(`
-      INSERT INTO events (id, name, host_token, reveal_at, shots_per_guest, allow_library, film_look, created_at)
-      VALUES (:id, :name, :host_token, :reveal_at, :shots_per_guest, :allow_library, :film_look, :created_at)`),
+      INSERT INTO events (id, name, host_token, reveal_at, shots_per_guest, allow_library, film_look,
+                          round_minutes, round_count, max_entries, created_at)
+      VALUES (:id, :name, :host_token, :reveal_at, :shots_per_guest, :allow_library, :film_look,
+              :round_minutes, :round_count, :max_entries, :created_at)`),
     deleteEvent: db.prepare('DELETE FROM events WHERE id = ?'),
     countGuests: db.prepare('SELECT COUNT(*) AS n FROM guests WHERE event_id = ?'),
     getGuestByToken: db.prepare('SELECT * FROM guests WHERE event_id = ? AND token = ?'),
     insertGuest: db.prepare(`
-      INSERT INTO guests (id, event_id, name, token, created_at)
-      VALUES (:id, :event_id, :name, :token, :created_at)`),
+      INSERT INTO guests (id, event_id, name, token, is_host, created_at)
+      VALUES (:id, :event_id, :name, :token, :is_host, :created_at)`),
     renameGuest: db.prepare('UPDATE guests SET name = ? WHERE id = ?'),
-    countPhotos: db.prepare('SELECT COUNT(*) AS n FROM photos WHERE event_id = ?'),
+    countPhotos: db.prepare('SELECT COUNT(*) AS n FROM photos WHERE event_id = ? AND hidden = 0'),
     countPhotosByGuest: db.prepare('SELECT COUNT(*) AS n FROM photos WHERE guest_id = ?'),
     getPhoto: db.prepare('SELECT * FROM photos WHERE id = ?'),
     listPhotos: db.prepare(`
@@ -77,20 +120,62 @@ function init(file) {
       JOIN guests g ON g.id = p.guest_id
       WHERE p.event_id = ? ORDER BY p.taken_at ASC, p.created_at ASC`),
     insertPhoto: db.prepare(`
-      INSERT INTO photos (id, event_id, guest_id, width, height, taken_at, source, created_at)
-      VALUES (:id, :event_id, :guest_id, :width, :height, :taken_at, :source, :created_at)`),
+      INSERT INTO photos (id, event_id, guest_id, width, height, taken_at, source, round, created_at)
+      VALUES (:id, :event_id, :guest_id, :width, :height, :taken_at, :source, :round, :created_at)`),
     deletePhoto: db.prepare('DELETE FROM photos WHERE id = ?'),
+    setPhotoFlags: db.prepare('UPDATE photos SET hidden = :hidden, disqualified = :disqualified WHERE id = :id'),
+
+    // Valid entries: photos in the round that weren't hidden or disqualified. Hosts can't win.
+    roundEntrants: db.prepare(`
+      SELECT g.id AS guest_id, g.name, COUNT(*) AS photos FROM photos p
+      JOIN guests g ON g.id = p.guest_id
+      WHERE p.event_id = ? AND p.round = ? AND p.hidden = 0 AND p.disqualified = 0 AND g.is_host = 0
+      GROUP BY g.id ORDER BY g.name`),
+    guestRoundPhotos: db.prepare(`
+      SELECT id FROM photos WHERE guest_id = ? AND round = ? AND hidden = 0 AND disqualified = 0`),
+    listDraws: db.prepare(`
+      SELECT d.*, g.name AS guest_name FROM draws d JOIN guests g ON g.id = d.guest_id
+      WHERE d.event_id = ? ORDER BY d.created_at ASC`),
+    insertDraw: db.prepare(`
+      INSERT INTO draws (id, event_id, round, guest_id, photo_id, entries, chance, created_at)
+      VALUES (:id, :event_id, :round, :guest_id, :photo_id, :entries, :chance, :created_at)`),
+    voidRoundDraws: db.prepare('UPDATE draws SET voided = 1 WHERE event_id = ? AND round = ? AND voided = 0'),
+    clearDraws: db.prepare('DELETE FROM draws WHERE event_id = ?'),
+    clearPhotoRounds: db.prepare('UPDATE photos SET round = NULL WHERE event_id = ?'),
   });
 }
 
-const EVENT_FIELDS = ['name', 'reveal_at', 'shots_per_guest', 'allow_library', 'film_look'];
+const EVENT_FIELDS = [
+  'name',
+  'reveal_at',
+  'shots_per_guest',
+  'allow_library',
+  'film_look',
+  'round_minutes',
+  'round_count',
+  'max_entries',
+  'contest_started_at',
+];
+
+function tx(fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
 
 module.exports = {
   init,
+  tx,
 
   getEvent: (id) => q.getEvent.get(id),
   createEvent(e) {
-    q.insertEvent.run({ ...e, created_at: Date.now() });
+    q.insertEvent.run({ round_minutes: 15, round_count: 4, max_entries: 5, ...e, created_at: Date.now() });
     return q.getEvent.get(e.id);
   },
   updateEvent(id, patch) {
@@ -106,7 +191,7 @@ module.exports = {
   countGuests: (eventId) => q.countGuests.get(eventId).n,
   getGuestByToken: (eventId, token) => q.getGuestByToken.get(eventId, token),
   createGuest(g) {
-    q.insertGuest.run({ ...g, created_at: Date.now() });
+    q.insertGuest.run({ is_host: 0, ...g, created_at: Date.now() });
     return g;
   },
   renameGuest: (id, name) => q.renameGuest.run(name, id),
@@ -116,6 +201,21 @@ module.exports = {
   getPhoto: (id) => q.getPhoto.get(id),
   listPhotos: (eventId) => q.listPhotos.all(eventId),
   deletePhoto: (id) => q.deletePhoto.run(id),
+  setPhotoFlags: (id, { hidden, disqualified }) =>
+    q.setPhotoFlags.run({ id, hidden: hidden ? 1 : 0, disqualified: disqualified ? 1 : 0 }),
+
+  roundEntrants: (eventId, round) => q.roundEntrants.all(eventId, round),
+  guestRoundPhotos: (guestId, round) => q.guestRoundPhotos.all(guestId, round).map((r) => r.id),
+  listDraws: (eventId) => q.listDraws.all(eventId),
+  insertDraw: (d) => q.insertDraw.run({ ...d, created_at: Date.now() }),
+  voidRoundDraws: (eventId, round) => q.voidRoundDraws.run(eventId, round),
+  resetContest(eventId) {
+    tx(() => {
+      q.clearDraws.run(eventId);
+      q.clearPhotoRounds.run(eventId);
+      db.prepare('UPDATE events SET contest_started_at = NULL WHERE id = ?').run(eventId);
+    });
+  },
 
   /**
    * Insert a photo unless the guest has used up their shots (limit 0 = unlimited).
@@ -129,7 +229,7 @@ module.exports = {
         db.exec('ROLLBACK');
         return null;
       }
-      const row = { ...photo, created_at: Date.now() };
+      const row = { round: null, created_at: Date.now(), ...photo };
       q.insertPhoto.run(row);
       writeFiles(row);
       db.exec('COMMIT');

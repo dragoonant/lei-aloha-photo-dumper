@@ -8,6 +8,7 @@ const multer = require('multer');
 const archiver = require('archiver');
 const QRCode = require('qrcode');
 const db = require('./db');
+const contest = require('./contest');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -41,6 +42,11 @@ function safeEqual(a, b) {
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 }
 
+const clampInt = (v, min, max, fallback) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+};
+
 function isRevealed(event) {
   return !event.reveal_at || Date.now() >= event.reveal_at;
 }
@@ -50,6 +56,7 @@ function baseUrl(req) {
 }
 
 function publicEvent(event, extra = {}) {
+  const now = Date.now();
   return {
     id: event.id,
     name: event.name,
@@ -61,21 +68,33 @@ function publicEvent(event, extra = {}) {
     createdAt: event.created_at,
     photoCount: db.countPhotos(event.id),
     guestCount: db.countGuests(event.id),
+    contest: contest.contestState(event, now, db.listDraws(event.id)),
+    now,
     ...extra,
   };
 }
 
-function publicPhoto(p) {
-  return {
+function publicPhoto(p, { host = false } = {}) {
+  const out = {
     id: p.id,
     guestId: p.guest_id,
     guestName: p.guest_name,
     width: p.width,
     height: p.height,
     takenAt: p.taken_at,
+    createdAt: p.created_at,
+    round: p.round,
+    source: p.source,
     thumbUrl: `/api/photos/${p.id}/thumb`,
     fullUrl: `/api/photos/${p.id}/full`,
   };
+  if (host) {
+    out.hidden = !!p.hidden;
+    out.disqualified = !!p.disqualified;
+  } else if (p.disqualified) {
+    out.disqualified = true;
+  }
+  return out;
 }
 
 const bad = (res, status, error) => res.status(status).json({ error });
@@ -85,12 +104,14 @@ function cleanName(s, max) {
   return s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 }
 
+const safeFileName = (s, fallback) => s.replace(/[^\w\- ]+/g, '').trim() || fallback;
+
 // Attach event + caller identity (host and/or guest) to the request.
 function loadEvent(req, res, next) {
   const event = db.getEvent(req.params.eventId);
   if (!event) return bad(res, 404, 'Event not found');
   req.event = event;
-  req.isHost = safeEqual(req.get('x-host-token') || '', event.host_token);
+  req.isHost = safeEqual(req.get('x-host-token') || String(req.query.h || ''), event.host_token);
   const guestToken = req.get('x-guest-token');
   req.guest = guestToken ? db.getGuestByToken(event.id, guestToken) : null;
   next();
@@ -99,6 +120,20 @@ function loadEvent(req, res, next) {
 const requireHost = (req, res, next) => (req.isHost ? next() : bad(res, 403, 'Host only'));
 const requireGuest = (req, res, next) => (req.guest ? next() : bad(res, 401, 'Join the event first'));
 
+/** Entry counts for every started round: {round: [{guestId, name, entries}]}. */
+function entrantsByRound(event, state) {
+  const out = {};
+  for (const r of state.rounds) {
+    if (r.status === 'upcoming') continue;
+    out[r.round] = db.roundEntrants(event.id, r.round).map((e) => ({
+      guestId: e.guest_id,
+      name: e.name,
+      entries: Math.min(e.photos, event.max_entries),
+    }));
+  }
+  return out;
+}
+
 // ---------- events ----------
 
 app.post('/api/events', (req, res) => {
@@ -106,49 +141,87 @@ app.post('/api/events', (req, res) => {
   if (!name) return bad(res, 400, 'Event name is required');
   const revealAt = req.body.revealAt == null ? null : Number(req.body.revealAt);
   if (revealAt !== null && !Number.isFinite(revealAt)) return bad(res, 400, 'Invalid reveal time');
-  const shots = Math.max(0, Math.min(500, Math.floor(Number(req.body.shotsPerGuest) || 0)));
 
   let code;
-  do code = eventCode(); while (db.getEvent(code));
+  do code = eventCode();
+  while (db.getEvent(code));
 
   const event = db.createEvent({
     id: code,
     name,
     host_token: id(18),
     reveal_at: revealAt,
-    shots_per_guest: shots,
+    shots_per_guest: clampInt(req.body.shotsPerGuest, 0, 500, 0),
     allow_library: req.body.allowLibrary ? 1 : 0,
     film_look: req.body.filmLook === false ? 0 : 1,
+    round_minutes: clampInt(req.body.roundMinutes, 1, 240, 15),
+    round_count: clampInt(req.body.roundCount, 1, 50, 4),
+    max_entries: clampInt(req.body.maxEntries, 1, 100, 5),
   });
   res.status(201).json({ ...publicEvent(event), hostToken: event.host_token });
 });
 
 app.get('/api/events/:eventId', loadEvent, (req, res) => {
-  const me = req.guest
-    ? { id: req.guest.id, name: req.guest.name, shotsUsed: db.countPhotosByGuest(req.guest.id) }
-    : null;
-  res.json(publicEvent(req.event, { isHost: req.isHost, me, now: Date.now() }));
+  const event = req.event;
+  const extra = { isHost: req.isHost, me: null };
+  const state = contest.contestState(event, Date.now(), db.listDraws(event.id));
+  if (req.guest) {
+    const g = req.guest;
+    const round = state.currentRound;
+    extra.me = {
+      id: g.id,
+      name: g.name,
+      isHost: !!g.is_host,
+      shotsUsed: db.countPhotosByGuest(g.id),
+      roundEntries: round ? Math.min(db.guestRoundPhotos(g.id, round).length, event.max_entries) : 0,
+      wins: state.rounds.filter((r) => r.winner?.guestId === g.id).map((r) => r.round),
+    };
+  }
+  if (req.isHost) extra.entrants = entrantsByRound(event, state);
+  res.json(publicEvent(event, extra));
 });
 
 app.patch('/api/events/:eventId', loadEvent, requireHost, (req, res) => {
+  const event = req.event;
+  const b = req.body;
   const patch = {};
-  if ('name' in req.body) {
-    const name = cleanName(req.body.name, 80);
+  if ('name' in b) {
+    const name = cleanName(b.name, 80);
     if (!name) return bad(res, 400, 'Event name is required');
     patch.name = name;
   }
-  if ('revealAt' in req.body) {
-    const r = req.body.revealAt == null ? null : Number(req.body.revealAt);
+  if ('revealAt' in b) {
+    const r = b.revealAt == null ? null : Number(b.revealAt);
     if (r !== null && !Number.isFinite(r)) return bad(res, 400, 'Invalid reveal time');
     patch.reveal_at = r;
   }
-  if ('shotsPerGuest' in req.body) {
-    patch.shots_per_guest = Math.max(0, Math.min(500, Math.floor(Number(req.body.shotsPerGuest) || 0)));
+  if ('shotsPerGuest' in b) patch.shots_per_guest = clampInt(b.shotsPerGuest, 0, 500, 0);
+  if ('allowLibrary' in b) patch.allow_library = b.allowLibrary ? 1 : 0;
+  if ('filmLook' in b) patch.film_look = b.filmLook ? 1 : 0;
+  if ('maxEntries' in b) patch.max_entries = clampInt(b.maxEntries, 1, 100, event.max_entries);
+  if ('roundMinutes' in b) {
+    const mins = clampInt(b.roundMinutes, 1, 240, event.round_minutes);
+    // Photos are tagged with their round at upload, so round length is fixed once started.
+    if (event.contest_started_at && mins !== event.round_minutes) {
+      return bad(res, 409, 'Round length can’t change after the rounds start (reset them first)');
+    }
+    patch.round_minutes = mins;
   }
-  if ('allowLibrary' in req.body) patch.allow_library = req.body.allowLibrary ? 1 : 0;
-  if ('filmLook' in req.body) patch.film_look = req.body.filmLook ? 1 : 0;
-  const event = db.updateEvent(req.event.id, patch);
-  res.json(publicEvent(event, { isHost: true }));
+  if ('roundCount' in b) {
+    let n = clampInt(b.roundCount, 1, 50, event.round_count);
+    const current = contest.roundAt(event, Date.now());
+    if (current && n < current) n = current; // can't end a round that's already running
+    if (event.contest_started_at && !current && Date.now() >= event.contest_started_at) {
+      // Contest already finished: adding rounds would back-date them, so only allow if none are skipped.
+      const elapsed = Math.floor((Date.now() - event.contest_started_at) / (event.round_minutes * contest.MINUTE));
+      if (n > event.round_count && elapsed > event.round_count) {
+        return bad(res, 409, 'Rounds are over — reset to start a new set');
+      }
+    }
+    patch.round_count = n;
+  }
+  const updated = db.updateEvent(event.id, patch);
+  res.json(publicEvent(updated, { isHost: true }));
 });
 
 app.delete('/api/events/:eventId', loadEvent, requireHost, (req, res) => {
@@ -159,8 +232,82 @@ app.delete('/api/events/:eventId', loadEvent, requireHost, (req, res) => {
 
 app.get('/api/events/:eventId/qr.svg', loadEvent, async (req, res) => {
   const url = `${baseUrl(req)}/e/${req.event.id}`;
-  const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  const dark = /^[0-9a-f]{6}$/i.test(req.query.dark || '') ? `#${req.query.dark}` : '#000000';
+  const svg = await QRCode.toString(url, {
+    type: 'svg',
+    margin: 1,
+    errorCorrectionLevel: 'M',
+    color: { dark, light: '#ffffff' },
+  });
   res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(svg);
+});
+
+// ---------- prize rounds ----------
+
+app.post('/api/events/:eventId/contest/start', loadEvent, requireHost, (req, res) => {
+  if (req.event.contest_started_at) return bad(res, 409, 'Rounds already started');
+  const event = db.updateEvent(req.event.id, { contest_started_at: Date.now() });
+  res.json(publicEvent(event, { isHost: true }));
+});
+
+app.post('/api/events/:eventId/contest/reset', loadEvent, requireHost, (req, res) => {
+  db.resetContest(req.event.id);
+  res.json(publicEvent(db.getEvent(req.event.id), { isHost: true }));
+});
+
+app.post('/api/events/:eventId/rounds/:round/draw', loadEvent, requireHost, (req, res) => {
+  const event = req.event;
+  const round = Number(req.params.round);
+  if (!event.contest_started_at) return bad(res, 409, 'Rounds haven’t started');
+  if (!Number.isInteger(round) || round < 1 || round > event.round_count) return bad(res, 404, 'No such round');
+  if (Date.now() < contest.roundBounds(event, round).endsAt) return bad(res, 409, `Round ${round} is still open`);
+
+  const draws = db.listDraws(event.id);
+  const existing = draws.find((d) => !d.voided && d.round === round);
+  if (existing && !req.body.redraw) return bad(res, 409, `Round ${round} already has a winner`);
+
+  // Anyone already drawn for this round (e.g. absent winner) is skipped on a redraw.
+  const exclude = new Set(draws.filter((d) => d.round === round).map((d) => d.guest_id));
+  const wins = contest.winsByGuest(draws.filter((d) => d.round !== round));
+  const list = contest.candidates(db.roundEntrants(event.id, round), event.max_entries, wins, exclude);
+  const winner = contest.pickWeighted(list);
+  if (!winner) return bad(res, 409, existing ? 'Nobody else is eligible for this round' : 'No eligible entries this round');
+
+  const photos = db.guestRoundPhotos(winner.guest_id, round);
+  const draw = {
+    id: id(9),
+    event_id: event.id,
+    round,
+    guest_id: winner.guest_id,
+    photo_id: photos.length ? photos[crypto.randomInt(photos.length)] : null,
+    entries: winner.entries,
+    chance: winner.chance,
+  };
+  db.tx(() => {
+    if (existing) db.voidRoundDraws(event.id, round);
+    db.insertDraw(draw);
+  });
+  res.status(201).json({
+    winner: { name: winner.name, guestId: winner.guest_id, entries: winner.entries, chance: winner.chance, photoId: draw.photo_id },
+    candidates: list.map((c) => ({ name: c.name, entries: c.entries, wins: c.wins, chance: c.chance })),
+    event: publicEvent(db.getEvent(event.id), { isHost: true }),
+  });
+});
+
+// Everything the TV screen needs in one poll.
+app.get('/api/events/:eventId/tv', loadEvent, (req, res) => {
+  const event = req.event;
+  const state = contest.contestState(event, Date.now(), db.listDraws(event.id));
+  const visible = isRevealed(event) || req.isHost;
+  const photos = visible
+    ? db
+        .listPhotos(event.id)
+        .filter((p) => !p.hidden)
+        .sort((a, b) => a.created_at - b.created_at)
+        .map((p) => publicPhoto(p))
+    : [];
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...publicEvent(event), contest: state, photos, entrants: entrantsByRound(event, state) });
 });
 
 // ---------- guests ----------
@@ -168,7 +315,13 @@ app.get('/api/events/:eventId/qr.svg', loadEvent, async (req, res) => {
 app.post('/api/events/:eventId/guests', loadEvent, (req, res) => {
   const name = cleanName(req.body.name, 40);
   if (!name) return bad(res, 400, 'Name is required');
-  const guest = db.createGuest({ id: id(9), event_id: req.event.id, name, token: id(18) });
+  const guest = db.createGuest({
+    id: id(9),
+    event_id: req.event.id,
+    name,
+    token: id(18),
+    is_host: req.isHost ? 1 : 0,
+  });
   res.status(201).json({ id: guest.id, name: guest.name, token: guest.token });
 });
 
@@ -193,7 +346,10 @@ app.post(
   '/api/events/:eventId/photos',
   loadEvent,
   requireGuest,
-  upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'thumb', maxCount: 1 }]),
+  upload.fields([
+    { name: 'photo', maxCount: 1 },
+    { name: 'thumb', maxCount: 1 },
+  ]),
   (req, res) => {
     const event = req.event;
     const photo = req.files?.photo?.[0];
@@ -206,6 +362,8 @@ app.post(
       return bad(res, 403, 'Uploading from your library is turned off for this event');
     }
 
+    // The round is decided by when the server receives the photo.
+    const now = Date.now();
     const result = db.insertPhotoWithinLimit(
       {
         id: id(12),
@@ -213,8 +371,10 @@ app.post(
         guest_id: req.guest.id,
         width: Math.floor(Number(req.body.width)) || null,
         height: Math.floor(Number(req.body.height)) || null,
-        taken_at: Number(req.body.takenAt) || Date.now(),
+        taken_at: Number(req.body.takenAt) || now,
         source,
+        round: contest.roundAt(event, now),
+        created_at: now,
       },
       req.isHost ? 0 : event.shots_per_guest,
       (p) => {
@@ -223,9 +383,12 @@ app.post(
       },
     );
     if (!result) return bad(res, 409, 'You are out of shots');
+    const round = result.round;
     res.status(201).json({
       photo: publicPhoto({ ...result, guest_name: req.guest.name }),
       shotsUsed: db.countPhotosByGuest(req.guest.id),
+      round,
+      roundEntries: round ? Math.min(db.guestRoundPhotos(req.guest.id, round).length, event.max_entries) : 0,
     });
   },
 );
@@ -234,22 +397,33 @@ app.get('/api/events/:eventId/photos', loadEvent, (req, res) => {
   const revealed = isRevealed(req.event);
   if (!revealed && !req.isHost) {
     // Still "developing": guests only learn counts, not contents.
-    return res.json({
-      revealed: false,
-      photoCount: db.countPhotos(req.event.id),
-      photos: [],
-    });
+    return res.json({ revealed: false, photoCount: db.countPhotos(req.event.id), photos: [] });
   }
+  const all = db.listPhotos(req.event.id);
   res.json({
     revealed,
     photoCount: db.countPhotos(req.event.id),
-    photos: db.listPhotos(req.event.id).map(publicPhoto),
+    photos: (req.isHost ? all : all.filter((p) => !p.hidden)).map((p) => publicPhoto(p, { host: req.isHost })),
   });
 });
 
+// Host moderation: hidden = off the TV/album and out of the draw; disqualified = no entry only.
+app.patch('/api/events/:eventId/photos/:photoId', loadEvent, requireHost, (req, res) => {
+  const photo = db.getPhoto(req.params.photoId);
+  if (!photo || photo.event_id !== req.event.id) return bad(res, 404, 'Not found');
+  const flags = {
+    hidden: 'hidden' in req.body ? !!req.body.hidden : !!photo.hidden,
+    disqualified: 'disqualified' in req.body ? !!req.body.disqualified : !!photo.disqualified,
+  };
+  db.setPhotoFlags(photo.id, flags);
+  const guestName = db.listPhotos(req.event.id).find((p) => p.id === photo.id)?.guest_name;
+  res.json(publicPhoto({ ...photo, ...flags, guest_name: guestName }, { host: true }));
+});
+
 function canViewPhoto(req, photo, event) {
-  if (isRevealed(event)) return true;
-  return safeEqual(req.get('x-host-token') || req.query.h || '', event.host_token);
+  const host = safeEqual(req.get('x-host-token') || String(req.query.h || ''), event.host_token);
+  if (host) return true;
+  return isRevealed(event) && !photo.hidden;
 }
 
 function sendPhoto(variant) {
@@ -257,11 +431,9 @@ function sendPhoto(variant) {
     const photo = db.getPhoto(req.params.photoId);
     if (!photo) return bad(res, 404, 'Not found');
     const event = db.getEvent(photo.event_id);
-    if (!canViewPhoto(req, photo, event)) return bad(res, 403, 'Still developing');
+    if (!canViewPhoto(req, photo, event)) return bad(res, 403, 'Not available');
     const file = path.join(PHOTO_DIR, variant === 'thumb' ? `${photo.id}_t.jpg` : `${photo.id}.jpg`);
-    if (req.query.download) {
-      res.attachment(`${event.name.replace(/[^\w\- ]+/g, '').trim() || 'photo'}-${photo.id}.jpg`);
-    }
+    if (req.query.download) res.attachment(`${safeFileName(event.name, 'photo')}-${photo.id}.jpg`);
     res.set('Cache-Control', 'private, max-age=31536000, immutable');
     res.sendFile(file, (err) => err && !res.headersSent && bad(res, 404, 'Not found'));
   };
@@ -287,21 +459,17 @@ app.delete('/api/events/:eventId/photos/:photoId', loadEvent, (req, res) => {
 
 app.get('/api/events/:eventId/download.zip', loadEvent, (req, res) => {
   const event = req.event;
-  const isHost = req.isHost || safeEqual(String(req.query.h || ''), event.host_token);
-  if (!isRevealed(event) && !isHost) return bad(res, 403, 'Still developing');
-  const photos = db.listPhotos(event.id);
-  const folder = event.name.replace(/[^\w\- ]+/g, '').trim() || 'photo-dump';
+  if (!isRevealed(event) && !req.isHost) return bad(res, 403, 'Still developing');
+  const photos = db.listPhotos(event.id).filter((p) => req.isHost || !p.hidden);
+  const folder = safeFileName(event.name, 'photo-dump');
   res.attachment(`${folder}.zip`);
   const zip = archiver('zip', { store: true }); // JPEGs don't compress further
   zip.on('error', (err) => res.destroy(err));
   zip.pipe(res);
   photos.forEach((p, i) => {
-    const who = (p.guest_name || 'guest').replace(/[^\w\- ]+/g, '').trim() || 'guest';
+    const who = safeFileName(p.guest_name || 'guest', 'guest');
     const n = String(i + 1).padStart(4, '0');
-    zip.file(path.join(PHOTO_DIR, `${p.id}.jpg`), {
-      name: `${folder}/${n}-${who}.jpg`,
-      date: new Date(p.taken_at),
-    });
+    zip.file(path.join(PHOTO_DIR, `${p.id}.jpg`), { name: `${folder}/${n}-${who}.jpg`, date: new Date(p.taken_at) });
   });
   zip.finalize();
 });
@@ -309,6 +477,7 @@ app.get('/api/events/:eventId/download.zip', loadEvent, (req, res) => {
 // ---------- static + SPA ----------
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
+app.get('/e/:eventId/tv', (req, res) => res.sendFile(path.join(__dirname, 'public', 'tv.html')));
 app.get(['/', '/new', '/e/:eventId', '/e/:eventId/*'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });

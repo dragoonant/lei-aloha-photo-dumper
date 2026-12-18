@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Photo Dump · TV</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/tv.css" />
+  </head>
+  <body>
+    <div id="tv">
+      <main class="stage">
+        <div class="slide" data-layer="a"><div class="bg"></div><img alt="" /></div>
+        <div class="slide" data-layer="b"><div class="bg"></div><img alt="" /></div>
+        <div class="caption" hidden><span class="new-tag">New</span><span class="who"></span></div>
+        <div class="empty" hidden>
+          <div class="empty-inner">
+            <p class="kicker">The big screen is waiting</p>
+            <h1>Take the first photo!</h1>
+            <img class="empty-qr" alt="QR code to join" />
+            <p class="empty-hint">Scan with your phone camera — no app needed</p>
+          </div>
+        </div>
+      </main>
+
+      <aside class="side">
+        <header class="event">
+          <svg class="hibiscus" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(32 32)"></g></svg>
+          <h1 class="event-name"></h1>
+        </header>
+
+        <section class="status"></section>
+        <section class="pending" hidden></section>
+
+        <section class="join">
+          <img class="qr" alt="QR code to join" />
+          <div>
+            <p class="join-title">Scan to play</p>
+            <p class="join-code">or go to <b class="host"></b><br />code <b class="code"></b></p>
+          </div>
+        </section>
+
+        <section class="winners" hidden>
+          <h2>Winners</h2>
+          <ol></ol>
+        </section>
+      </aside>
+
+      <footer class="strip"></footer>
+
+      <div class="draw" hidden>
+        <div class="draw-inner">
+          <p class="draw-kicker"></p>
+          <div class="slot"><div class="slot-name"></div></div>
+          <div class="draw-result" hidden>
+            <img class="draw-photo" alt="" hidden />
+            <div>
+              <p class="draw-wins">wins!</p>
+              <p class="draw-meta"></p>
+            </div>
+          </div>
+        </div>
+        <div class="confetti"></div>
+      </div>
+
+      <div class="offline" hidden>Reconnecting…</div>
+      <button class="start" hidden>
+        <span class="start-title">Start TV mode</span>
+        <span class="start-sub">Click to go full screen · press F to toggle later</span>
+      </button>
+    </div>
+    <script type="module" src="/js/tv.js"></script>
+  </body>
+</html>

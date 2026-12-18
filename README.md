@@ -1,17 +1,38 @@
-# Photo Dump — a shared disposable camera for your party
+# Photo Dump — party ice breaker with a shared camera and prize rounds
 
-A mobile web app in the spirit of the iPhone app *Photo Dump: Shared Camera*. A host creates an event and shares a QR code. Guests open it in their phone's browser and type their name, with no app or account. Then they shoot with a limited "roll." Every photo lands in one shared album, which stays hidden ("developing") until the reveal time.
+Guests scan a QR code, type their name, and shoot photos from their phone's browser, with no app or account. Every photo streams live to a **TV screen**, and every photo uploaded during a **prize round** is a chance to win.
 
-## Features
+## How the game works
 
-- **Create an event** with a name, a reveal time (or "right away"), shots per guest (10 / 24 / 36 / unlimited), an optional film look, and optional camera-roll uploads.
-- **Invite** guests with a QR code, a short code (e.g. `k7m2qx`), a copyable link, the native share sheet, or a printable table card.
-- **In-browser camera**: live 3:4 viewfinder, front/back switch, torch where the phone supports it, a film-style shots-left counter, and shutter flash.
-- **Film look** (optional): warm tones, grain, a vignette and an orange date stamp, baked into the photo.
-- **Developing**: before the reveal, guests see only a countdown and counts. The server refuses to serve photo files to them. The host can preview everything.
-- **Album**: filter by photographer, full-screen viewer with swipe, save single photos, and download everything as a `.zip`.
-- **Host tools**: rename the event, change the reveal time or reveal now, change limits, delete photos, delete the event. A private host link lets you manage from another device.
-- **Unreliable Wi-Fi**: uploads queue in the background and retry with backoff, and the app warns before you close the tab with shots still pending.
+- The host taps **Start** and the rounds run back-to-back. The default is **4 rounds of 15 minutes**.
+- Each photo a guest uploads during a round is one entry, up to **5 per person per round**. Camera-roll photos count too. Entries don't carry over between rounds.
+- When a round closes, the host taps **Draw winner** on their phone. The TV plays a slot-machine reveal, then shows the winner's name and their winning photo.
+- Odds are proportional to entries, and **each prize already won halves a person's odds**: weight = entries × 0.5^(prizes won).
+- If the winner isn't around, **Redraw** skips them for that round.
+- The host isn't in the draw.
+- The host can add rounds mid-party, change the entry cap, or **Reset** the rounds after a practice run.
+
+## The three screens
+
+| Screen | Who | What it does |
+|---|---|---|
+| **Phone app** `/e/<code>` | Guests | Camera with a live round bar ("Round 2 of 4 · 9:42 · ■■■□□ 3/5 entries"), album, and a "You won!" alert |
+| **Prizes tab** | Host | Start rounds, live entrant list, Draw / Redraw, add rounds, reset, link to the TV |
+| **TV** `/e/<code>/tv` | Laptop on HDMI | Full-screen slideshow (new uploads first), round countdown and entry count, join QR, "winner coming up" banner, winner reveal with confetti, winners list |
+
+**Moderation:** in the album viewer the host can **Hide** a photo, which takes it off the TV and out of the draw, or **Disqualify** it, which keeps it on the TV but removes the entry (for old camera-roll photos, say).
+
+### Running the TV
+
+Open the host's Prizes tab, tap **Open TV screen**, and send that link to the laptop connected to the TV. Click once to go full screen; **F** toggles full screen and **→** skips to the next photo. The screen stays awake, the cursor hides itself, and it reconnects on its own if the Wi-Fi drops.
+
+## Other features
+
+- **In-browser camera:** 3:4 viewfinder, front/back switch, torch on supported phones. An optional film look adds warm tones, grain and a date stamp.
+- **Unreliable Wi-Fi:** uploads queue and retry. Note that a photo counts toward the round in which the server *receives* it.
+- **Invites:** QR code, short code, share sheet, or a printable table card.
+- **Album:** filter by person, full-screen viewer, and download everything as a `.zip`.
+- **Legacy features** still in the API: shot limits and "develop later" reveal times. The prize-round setup turns them off by default because the TV needs photos visible immediately.
 
 ## Running it
 
@@ -52,7 +73,9 @@ public/            static, no build step
   js/camera.js     getUserMedia viewfinder
   js/imaging.js    crop/resize, film look, JPEG + thumbnail encoding
   js/api.js        API client, local identity, upload queue
+public/tv.html     TV screen (+ tv.css, js/tv.js)
 server.js          Express API + SPA
+contest.js         prize-round rules: round timing, entry caps, weighted draw
 db.js              SQLite schema + queries
 test/              node:test API tests
 ```
@@ -60,12 +83,13 @@ test/              node:test API tests
 - **No accounts.** Creating an event returns a secret host token. Joining as a guest returns a guest token. Both are kept in the browser's `localStorage`. The host link (`/e/<code>#host=<token>`) carries the token in the URL fragment, so it never reaches server logs.
 - **Images are processed on the phone.** Each shot is cropped, resized to at most 2048 px, run through the optional film look, and encoded as a JPEG plus a 480 px thumbnail before upload. The server only stores files, so it needs no native image libraries.
 - **The reveal is enforced on the server.** Photo lists and image files are only served after `reveal_at`, or to the host.
-- **Shot limits are enforced on the server** inside a transaction. Deleting a photo frees that shot.
+- **The draw runs on the server** with a cryptographic RNG, and the result is stored. The TV and phones learn about it by polling (every 2.5 s on the TV, 6 s on phones). Each draw records the winner's entries and their chance at that moment.
+- **Rounds are fixed time windows** from the start time. Each photo is tagged with its round when it arrives, so round length is locked once the rounds start.
 
 ## Not built yet / ideas
 
-- Real-time updates over WebSockets (it currently polls every 15 seconds)
-- Push or email notification at reveal time
+- Real-time updates over WebSockets (it currently polls)
+- Sound effects (drumroll) for the TV reveal
 - Video clips, reactions and comments on photos
 - Cloud object storage (S3/R2) instead of local disk, for large events
 - Guest moderation (removing a guest) and an event password

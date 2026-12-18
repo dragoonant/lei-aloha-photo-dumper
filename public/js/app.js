@@ -26,6 +26,12 @@ const ICON_PATHS = {
   right: '<path d="m9 5 7 7-7 7"/>',
   copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M9.5 17h5"/>',
+  tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M10.6 5.6A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18.5 12 18.5a8.7 8.7 0 0 0 5.4-1.9M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17"/>',
+  ban: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
+  ticket: '<path d="M3.5 8.5V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a2.5 2.5 0 0 0 0 5v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a2.5 2.5 0 0 0 0-5Z"/><path d="M14 6v2M14 11v2M14 16v2"/>',
 };
 const icon = (name, cls = '') =>
   `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
@@ -115,27 +121,6 @@ const fmtWhen = (ms) =>
 
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
-function toLocalInput(ms) {
-  const d = new Date(ms);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-function presetTime(kind) {
-  const d = new Date();
-  if (kind === 'tonight') {
-    d.setHours(23, 0, 0, 0);
-    if (d <= Date.now()) d.setDate(d.getDate() + 1);
-  } else if (kind === 'morning') {
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-  } else if (kind === '6h') {
-    d.setTime(Date.now() + 6 * 3600e3);
-    d.setSeconds(0, 0);
-  }
-  return d.getTime();
-}
-
 // ---------- router ----------
 
 let cleanup = null;
@@ -176,7 +161,7 @@ function renderHome() {
     <section class="hero">
       <h1>One shared camera<br>for the whole party.</h1>
       <p class="lede">Guests scan a QR code and start shooting — no app, no account.
-      Every shot lands in one album, and it all stays hidden until the reveal, like a roll of film.</p>
+      Every photo pops up on the big screen and is a chance to win a prize.</p>
       <div class="hero-actions">
         <a class="btn primary big" href="/new" data-link>${icon('plus')} Create an event</a>
       </div>
@@ -197,9 +182,9 @@ function renderHome() {
         : ''
     }
     <section class="how">
-      <div><span class="step">1</span><h3>Create</h3><p>Name your event, pick how many shots each guest gets and when photos develop.</p></div>
-      <div><span class="step">2</span><h3>Share</h3><p>Put the QR code on the tables or text the link. Guests just type their name.</p></div>
-      <div><span class="step">3</span><h3>Reveal</h3><p>When the time comes, everyone sees the whole album at once and can download it.</p></div>
+      <div><span class="step">1</span><h3>Create</h3><p>Name your event and set up prize rounds — say four 15-minute rounds, up to 5 entries per person each.</p></div>
+      <div><span class="step">2</span><h3>Share</h3><p>Put the QR code on the TV and the tables. Guests just type their name and start shooting.</p></div>
+      <div><span class="step">3</span><h3>Draw</h3><p>Photos stream to the TV live. When a round closes, tap Draw and the winner is revealed on screen.</p></div>
     </section>
   </main>`;
 
@@ -225,69 +210,37 @@ function renderCreate() {
         <input name="host" required maxlength="40" placeholder="So guests know who took what" /></label>
 
       <fieldset class="field">
-        <legend>When do photos develop?</legend>
-        <div class="seg" role="radiogroup">
-          <label><input type="radio" name="reveal" value="later" checked /><span>At a set time</span></label>
-          <label><input type="radio" name="reveal" value="now" /><span>Right away</span></label>
+        <legend>Prize rounds</legend>
+        <div class="num-row">
+          <label><input type="number" name="roundCount" min="1" max="50" value="4" inputmode="numeric" /><span>rounds</span></label>
+          <label><input type="number" name="roundMinutes" min="1" max="240" value="15" inputmode="numeric" /><span>min each</span></label>
+          <label><input type="number" name="maxEntries" min="1" max="100" value="5" inputmode="numeric" /><span>max entries</span></label>
         </div>
-        <div class="reveal-time">
-          <input type="datetime-local" name="revealAt" />
-          <div class="chips">
-            <button type="button" class="chip" data-preset="6h">In 6 hours</button>
-            <button type="button" class="chip" data-preset="tonight">Tonight 11pm</button>
-            <button type="button" class="chip" data-preset="morning">Tomorrow 9am</button>
-          </div>
-          <p class="hint">Until then, nobody but you (the host) can see the photos.</p>
-        </div>
+        <p class="hint">Every photo uploaded during a round is an entry (up to the max per person). You start the rounds and draw each winner from your phone; each prize won halves that person’s odds next time. You can change all of this later.</p>
       </fieldset>
 
-      <fieldset class="field">
-        <legend>Shots per guest</legend>
-        <div class="seg" role="radiogroup">
-          ${[10, 24, 36, 0]
-            .map(
-              (n) =>
-                `<label><input type="radio" name="shots" value="${n}" ${n === 24 ? 'checked' : ''}/><span>${n || '∞'}</span></label>`,
-            )
-            .join('')}
-        </div>
-        <p class="hint">A limited roll makes people think before they shoot.</p>
-      </fieldset>
-
+      <label class="toggle"><input type="checkbox" name="allowLibrary" checked />
+        <span><b>Allow camera-roll uploads</b><small>Photos from a guest’s camera roll count as entries too.</small></span></label>
       <label class="toggle"><input type="checkbox" name="filmLook" checked />
-        <span><b>Film look</b><small>Warm tones, grain and a date stamp on every shot.</small></span></label>
-      <label class="toggle"><input type="checkbox" name="allowLibrary" />
-        <span><b>Allow camera-roll uploads</b><small>Let guests add photos they already took.</small></span></label>
+        <span><b>Film look</b><small>Warm tones, grain and a date stamp on in-app shots.</small></span></label>
 
       <button class="btn primary big" type="submit">Create event</button>
     </form>
   </main>`;
 
   const form = $('#create-form');
-  const timeBox = $('.reveal-time', form);
-  form.revealAt.value = toLocalInput(presetTime('morning'));
-  form.addEventListener('change', () => {
-    timeBox.hidden = form.reveal.value !== 'later';
-  });
-  $$('[data-preset]', form).forEach((b) =>
-    b.addEventListener('click', () => (form.revealAt.value = toLocalInput(presetTime(b.dataset.preset)))),
-  );
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('button[type=submit]', form);
-    let revealAt = null;
-    if (form.reveal.value === 'later') {
-      revealAt = new Date(form.revealAt.value).getTime();
-      if (!Number.isFinite(revealAt)) return toast('Pick a reveal time', 'error');
-      if (revealAt <= Date.now()) return toast('The reveal time is in the past', 'error');
-    }
     btn.disabled = true;
     try {
       const event = await api.createEvent({
         name: form.name.value,
-        revealAt,
-        shotsPerGuest: Number(form.shots.value),
+        revealAt: null,
+        shotsPerGuest: 0,
+        roundCount: Number(form.roundCount.value) || 4,
+        roundMinutes: Number(form.roundMinutes.value) || 15,
+        maxEntries: Number(form.maxEntries.value) || 5,
         filmLook: form.filmLook.checked,
         allowLibrary: form.allowLibrary.checked,
       });
@@ -336,9 +289,32 @@ async function renderEvent(eventId) {
 }
 
 function revealLine(event) {
-  if (event.revealed) return 'Photos are developed';
-  return `Photos develop ${fmtWhen(event.revealAt)}`;
+  if (!event.revealed) return `Photos develop ${fmtWhen(event.revealAt)}`;
+  const c = event.contest;
+  if (c.status === 'running') return `Prize round ${c.currentRound} of ${c.roundCount} is on`;
+  if (c.status === 'not_started') return 'Prize rounds start soon';
+  return 'Prize rounds are over';
 }
+
+/** "Round 2 of 4 · 9:42 left" style status for the current contest state. */
+function contestLine(c, nowMs) {
+  if (c.status === 'running') return `Round ${c.currentRound} of ${c.roundCount} · ${clock(c.roundEndsAt - nowMs)} left`;
+  if (c.status === 'not_started') return 'Prize rounds haven’t started yet';
+  return 'Prize rounds are over';
+}
+
+/** Countdown clock: 12:34, or 1:02:03 for long rounds. */
+function clock(ms) {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const ss = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const pct = (x) => (x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
 
 function renderJoin(event) {
   app.innerHTML = `
@@ -355,9 +331,10 @@ function renderJoin(event) {
           <input name="name" required maxlength="40" placeholder="First name is fine" autofocus /></label>
         <button class="btn primary big" type="submit">${icon('camera')} Start shooting</button>
       </form>
-      <p class="hint">${
-        event.shotsPerGuest ? `You get <b>${event.shotsPerGuest}</b> shots. ` : ''
-      }No app or account needed.</p>
+      <p class="hint">Every photo you upload during a prize round is a chance to win
+        (up to <b>${event.contest.maxEntries}</b> per round). ${
+          event.shotsPerGuest ? `You get <b>${event.shotsPerGuest}</b> shots. ` : ''
+        }No app or account needed.</p>
     </section>
   </main>`;
   $('form', app).addEventListener('submit', async (e) => {
@@ -385,6 +362,9 @@ function renderEventMain(initialEvent) {
     photoKey: '',
     filter: 'all',
     shotsUsed: initialEvent.me.shotsUsed,
+    me: initialEvent.me,
+    seenWins: new Set(initialEvent.me.wins),
+    maxedRound: null,
     queue: new UploadQueue(eventId),
     camera: null,
     cameraError: null,
@@ -397,6 +377,23 @@ function renderEventMain(initialEvent) {
   const canSee = () => isRevealed() || state.event.isHost;
   const limit = () => (state.event.isHost ? 0 : state.event.shotsPerGuest);
   const shotsLeft = () => (limit() ? Math.max(0, limit() - state.shotsUsed - state.queue.pending) : Infinity);
+  const TABS = ['camera', 'album', ...(initialEvent.isHost ? ['prizes'] : [])];
+
+  // Contest state is computed server-side; re-derive the live round locally so countdowns tick.
+  function contestNow() {
+    const c = state.event.contest;
+    if (!c.startedAt) return c;
+    const t = now();
+    const cur = c.rounds.find((r) => t >= r.startsAt && t < r.endsAt);
+    return {
+      ...c,
+      status: cur ? 'running' : t < c.startedAt ? 'not_started' : 'finished',
+      currentRound: cur ? cur.round : null,
+      roundEndsAt: cur ? cur.endsAt : null,
+      rounds: c.rounds.map((r) => ({ ...r, status: t < r.startsAt ? 'upcoming' : t < r.endsAt ? 'open' : 'closed' })),
+    };
+  }
+  let lastRound = contestNow().currentRound;
 
   app.innerHTML = `
   <div class="event-shell">
@@ -412,6 +409,7 @@ function renderEventMain(initialEvent) {
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="camera">${icon('camera')}<span>Camera</span></button>
       <button role="tab" data-tab="album">${icon('album')}<span>Album</span><em class="badge" hidden></em></button>
+      ${state.event.isHost ? `<button role="tab" data-tab="prizes">${icon('trophy')}<span>Prizes</span></button>` : ''}
     </nav>
     <div class="upload-pill" hidden></div>
   </div>`;
@@ -423,29 +421,38 @@ function renderEventMain(initialEvent) {
 
   function updateHeader() {
     const e = state.event;
-    sub.textContent = isRevealed()
-      ? `${e.photoCount} photos · ${e.guestCount} guests`
-      : `Develops in ${timeUntil(e.revealAt - now())}`;
+    const c = contestNow();
+    sub.textContent = !isRevealed()
+      ? `Develops in ${timeUntil(e.revealAt - now())}`
+      : c.status === 'running'
+        ? contestLine(c, now())
+        : `${plural(e.photoCount, 'photo')} · ${plural(e.guestCount, 'guest')}`;
     badge.hidden = !e.photoCount;
     badge.textContent = e.photoCount > 999 ? '999+' : e.photoCount;
     $('.title h1', app).textContent = e.name;
   }
 
   function setTab(tab) {
+    if (!TABS.includes(tab)) tab = 'camera';
     state.tab = tab;
     $$('.tabs [data-tab]', app).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     const url = new URL(location.href);
     url.searchParams.delete('share');
-    if (tab === 'album') url.searchParams.set('tab', 'album');
+    if (tab !== 'camera') url.searchParams.set('tab', tab);
     else url.searchParams.delete('tab');
     history.replaceState(null, '', url.pathname + url.search);
     document.querySelector('.event-shell').dataset.tab = tab;
-    if (tab === 'camera') renderCamera();
-    else {
-      stopCamera();
-      renderAlbum();
-      loadPhotos();
-    }
+    if (tab === 'camera') return renderCamera();
+    stopCamera();
+    if (tab === 'prizes') return renderPrizes();
+    renderAlbum();
+    loadPhotos();
+  }
+
+  function rerenderTab() {
+    if (state.tab === 'album') renderAlbum();
+    else if (state.tab === 'prizes') renderPrizes();
+    else updateCameraChrome();
   }
 
   $$('.tabs [data-tab]', app).forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -455,8 +462,7 @@ function renderEventMain(initialEvent) {
       if (updated === null) return navigate('/', { replace: true });
       state.event = { ...state.event, ...updated };
       updateHeader();
-      if (state.tab === 'album') renderAlbum();
-      else updateCameraChrome();
+      rerenderTab();
       loadPhotos();
     }),
   );
@@ -467,6 +473,17 @@ function renderEventMain(initialEvent) {
     if (uploaded) {
       state.shotsUsed = uploaded.shotsUsed;
       state.event.photoCount++;
+      const max = state.event.contest.maxEntries;
+      if (uploaded.round && !state.me.isHost) {
+        if (uploaded.round === contestNow().currentRound) state.me.roundEntries = uploaded.roundEntries;
+        const n = uploaded.roundEntries;
+        if (state.maxedRound !== uploaded.round) {
+          if (n >= max) {
+            state.maxedRound = uploaded.round;
+            toast(`🎟️ ${max} of ${max} entries for round ${uploaded.round} — you’re maxed out! Keep shooting for the TV.`);
+          } else toast(`🎟️ Entry ${n} of ${max} for round ${uploaded.round}`);
+        }
+      }
       updateHeader();
       if (state.tab === 'album') loadPhotos();
     }
@@ -489,6 +506,7 @@ function renderEventMain(initialEvent) {
     const fallback = !Camera.supported || state.cameraError;
     body.innerHTML = `
     <section class="cam">
+      <div class="contest-bar" aria-live="polite"></div>
       <div class="vf-wrap"><div class="viewfinder">
         <video playsinline muted autoplay></video>
         <div class="vf-frame"></div>
@@ -570,9 +588,10 @@ function renderEventMain(initialEvent) {
     const shutter = $('[data-act=shoot]', body);
     if (!counter) return;
     const left = shotsLeft();
-    counter.innerHTML =
-      left === Infinity ? '<b>∞</b><span>shots</span>' : `<b>${left}</b><span>${left === 1 ? 'shot left' : 'shots left'}</span>`;
-    counter.classList.toggle('low', left !== Infinity && left <= 3);
+    counter.hidden = left === Infinity;
+    counter.innerHTML = `<b>${left}</b><span>${left === 1 ? 'shot left' : 'shots left'}</span>`;
+    counter.classList.toggle('low', left <= 3);
+    updateContestBar();
     const out = left <= 0;
     shutter.disabled = out || !state.camera;
     shutter.classList.toggle('out', out);
@@ -589,6 +608,34 @@ function renderEventMain(initialEvent) {
         `<p class="out-msg">That’s the whole roll! ${isRevealed() ? 'See everyone’s shots in the album.' : `Photos develop ${esc(fmtWhen(state.event.revealAt))}.`}</p>`,
       );
     }
+  }
+
+  function updateContestBar() {
+    const bar = $('.contest-bar', body);
+    if (!bar) return;
+    const c = contestNow();
+    const max = c.maxEntries;
+    let html;
+    if (c.status === 'running' && !state.me.isHost) {
+      const n = Math.min(state.me.roundEntries || 0, max);
+      const tickets = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+      html = `<div class="cb-main"><b>Round ${c.currentRound}</b> of ${c.roundCount}
+                <span class="cb-time">${esc(clock(c.roundEndsAt - now()))}</span></div>
+              <div class="cb-entries" title="${n} of ${max} entries"><span class="tickets">${tickets}</span>
+                <span>${n >= max ? 'Maxed out!' : `${n}/${max} entries`}</span></div>`;
+    } else if (c.status === 'running') {
+      html = `<div class="cb-main"><b>Round ${c.currentRound}</b> of ${c.roundCount}
+                <span class="cb-time">${esc(clock(c.roundEndsAt - now()))}</span></div>
+              <div class="cb-entries"><span>Host — not in the draw</span></div>`;
+    } else if (c.status === 'not_started') {
+      html = `<div class="cb-main">🌺 Prize rounds start soon — warm up!</div>`;
+    } else {
+      html = `<div class="cb-main">Prize rounds are over — keep shooting for the TV!</div>`;
+    }
+    const wins = state.me.wins || [];
+    if (wins.length) html += `<div class="cb-won">🏆 You won round ${wins.join(', ')}</div>`;
+    if (bar.innerHTML !== html) bar.innerHTML = html;
+    bar.classList.toggle('live', c.status === 'running');
   }
 
   async function processAndQueue(canvas, { source, takenAt, film }) {
@@ -696,9 +743,11 @@ function renderEventMain(initialEvent) {
           ? `<div class="grid">${shown
               .map(
                 (p, i) =>
-                  `<button class="tile" data-i="${i}" aria-label="Photo by ${esc(p.guestName)}"><img src="${esc(
+                  `<button class="tile ${p.hidden ? 'is-hidden' : ''}" data-i="${i}" aria-label="Photo by ${esc(p.guestName)}"><img src="${esc(
                     photoUrl(e.id, p.thumbUrl),
-                  )}" loading="lazy" alt="" /></button>`,
+                  )}" loading="lazy" alt="" />${
+                    p.hidden ? '<em class="flag">Hidden</em>' : p.disqualified ? '<em class="flag dq">No entry</em>' : ''
+                  }</button>`,
               )
               .join('')}</div>`
           : `<div class="card empty"><h2>No photos yet</h2><p>Be the first — head to the camera.</p>
@@ -718,7 +767,7 @@ function renderEventMain(initialEvent) {
   async function loadPhotos() {
     try {
       const res = await api.photos(eventId);
-      const key = res.photos.map((p) => p.id).join(',');
+      const key = res.photos.map((p) => `${p.id}${p.hidden ? 'h' : ''}${p.disqualified ? 'd' : ''}`).join(',');
       state.event.photoCount = res.photoCount;
       updateHeader();
       if (key !== state.photoKey) {
@@ -739,6 +788,12 @@ function renderEventMain(initialEvent) {
        <button class="icon-btn lb-nav next" aria-label="Next">${icon('right')}</button>
        <div class="lb-actions">
          <a class="btn ghost small" data-dl download>${icon('download')} Save</a>
+         ${
+           state.event.isHost
+             ? `<button class="btn ghost small" data-mod="hidden"></button>
+                <button class="btn ghost small" data-mod="disqualified"></button>`
+             : ''
+         }
          <button class="btn ghost small danger-text" data-del>${icon('trash')} Delete</button>
        </div>`,
       {
@@ -749,8 +804,21 @@ function renderEventMain(initialEvent) {
           const show = () => {
             const p = list[i];
             img.src = photoUrl(eventId, p.fullUrl);
-            $('figcaption', m).textContent = `${p.guestName} · ${fmtTime(p.takenAt)}`;
+            const bits = [p.guestName, fmtTime(p.createdAt || p.takenAt)];
+            if (p.round) bits.push(`Round ${p.round} entry`);
+            if (p.source === 'library') bits.push('from camera roll');
+            if (p.hidden) bits.push('HIDDEN from TV & draw');
+            else if (p.disqualified) bits.push('not an entry');
+            $('figcaption', m).textContent = bits.join(' · ');
             $('[data-dl]', m).href = photoUrl(eventId, p.fullUrl, { download: true });
+            const hideBtn = $('[data-mod=hidden]', m);
+            if (hideBtn) {
+              hideBtn.innerHTML = p.hidden ? `${icon('eye')} Unhide` : `${icon('eyeoff')} Hide`;
+              $('[data-mod=disqualified]', m).innerHTML = p.disqualified
+                ? `${icon('ticket')} Restore entry`
+                : `${icon('ban')} Disqualify`;
+              $('[data-mod=disqualified]', m).hidden = !!p.hidden;
+            }
             $('[data-del]', m).hidden = !(state.event.isHost || p.guestId === state.event.me.id);
             $('.prev', m).hidden = i === 0;
             $('.next', m).hidden = i === list.length - 1;
@@ -778,6 +846,30 @@ function renderEventMain(initialEvent) {
             if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
             x0 = null;
           });
+          $$('[data-mod]', m).forEach((b) => {
+            b.onclick = async () => {
+              const p = list[i];
+              const field = b.dataset.mod;
+              try {
+                const updated = await api.moderatePhoto(eventId, p.id, { [field]: !p[field] });
+                Object.assign(p, { hidden: updated.hidden, disqualified: updated.disqualified });
+                toast(
+                  field === 'hidden'
+                    ? p.hidden
+                      ? 'Hidden from the TV and the draw'
+                      : 'Back on the TV'
+                    : p.disqualified
+                      ? 'Disqualified — no longer an entry'
+                      : 'Entry restored',
+                );
+                state.photoKey = '';
+                loadPhotos();
+                show();
+              } catch (err) {
+                toast(err.message, 'error');
+              }
+            };
+          });
           $('[data-del]', m).onclick = async () => {
             if (!(await confirmDialog('Delete this photo for everyone?'))) return;
             try {
@@ -802,27 +894,198 @@ function renderEventMain(initialEvent) {
     );
   }
 
+  // ----- prizes tab (host) -----
+  const sumEntries = (list) => list.reduce((s, x) => s + x.entries, 0);
+  const tickets = (n, max) =>
+    `<span class="tickets">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+
+  function renderPrizes() {
+    if (state.tab !== 'prizes') return;
+    const c = contestNow();
+    const e = state.event;
+    const entrants = e.entrants || {};
+    let hero;
+    if (c.status === 'not_started') {
+      hero = `<div class="card prize-hero">
+        <p class="eyebrow">Prize rounds</p>
+        <h2>${c.roundCount} ${c.roundCount === 1 ? 'round' : 'rounds'} × ${c.roundMinutes} min</h2>
+        <p class="muted">Every photo uploaded during a round is an entry, up to <b>${c.maxEntries}</b> per person.
+          You draw each winner after the round closes. Each prize someone wins halves their odds in later draws. Hosts aren’t in the draw.</p>
+        <button class="btn primary big" data-act="start">${icon('trophy')} Start round 1</button>
+        <button class="link-btn" data-act="edit">Change rounds or entries</button>
+      </div>`;
+    } else if (c.status === 'running') {
+      const list = [...(entrants[c.currentRound] || [])].sort((a, b) => b.entries - a.entries || a.name.localeCompare(b.name));
+      hero = `<div class="card prize-hero live">
+        <p class="eyebrow"><span class="dot"></span> Round ${c.currentRound} of ${c.roundCount} is open</p>
+        <h2 class="countdown">${esc(clock(c.roundEndsAt - now()))}</h2>
+        <p class="muted">${sumEntries(list)} entries from ${list.length} ${list.length === 1 ? 'guest' : 'guests'} so far</p>
+        ${
+          list.length
+            ? `<ul class="entrants">${list
+                .map((x) => `<li><span>${esc(x.name)}</span>${tickets(x.entries, c.maxEntries)}</li>`)
+                .join('')}</ul>`
+            : ''
+        }
+      </div>`;
+    } else {
+      hero = `<div class="card prize-hero">
+        <p class="eyebrow">Prize rounds</p>
+        <h2>All ${c.roundCount} rounds are done</h2>
+        <p class="muted">Photos still go to the TV. Want to keep going?</p>
+        <button class="btn ghost" data-act="add-round">${icon('plus')} Add another round</button>
+      </div>`;
+    }
+
+    const rounds = c.rounds
+      .map((r) => {
+        const list = entrants[r.round] || [];
+        const total = sumEntries(list);
+        let right;
+        if (r.status === 'upcoming') right = `<span class="muted small">starts ${esc(fmtTime(r.startsAt))}</span>`;
+        else if (r.status === 'open') right = `<span class="pill live">Open</span>`;
+        else if (r.winner) {
+          right = `<div class="winner"><b>🏆 ${esc(r.winner.name)}</b>
+              <small>${r.winner.entries} ${r.winner.entries === 1 ? 'entry' : 'entries'} · ${pct(r.winner.chance)} chance</small></div>
+            <button class="btn ghost small" data-redraw="${r.round}" data-name="${esc(r.winner.name)}">Redraw</button>`;
+        } else if (total) right = `<button class="btn primary small" data-draw="${r.round}">${icon('trophy')} Draw winner</button>`;
+        else right = `<span class="muted small">No entries</span>`;
+        return `<li class="round-row ${r.status}">
+          <div class="rr-left"><b>Round ${r.round}</b>
+            <small>${esc(fmtTime(r.startsAt))}–${esc(fmtTime(r.endsAt))}${
+              r.status === 'upcoming' ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'} · ${list.length} ${list.length === 1 ? 'guest' : 'guests'}`
+            }</small></div>
+          <div class="rr-right">${right}</div></li>`;
+      })
+      .join('');
+
+    body.innerHTML = `
+    <section class="prizes">
+      ${hero}
+      ${rounds ? `<ul class="card rounds">${rounds}</ul>` : ''}
+      <div class="card tv-card">
+        <div><b>TV screen</b><p class="muted">Open this on the laptop plugged into the TV, then press F to go full screen.</p></div>
+        <a class="btn primary" href="/e/${esc(e.id)}/tv" target="_blank" rel="noopener">${icon('tv')} Open TV screen</a>
+      </div>
+      ${
+        c.status !== 'not_started'
+          ? `<div class="row prize-tools">
+              ${c.status === 'running' ? `<button class="btn ghost small" data-act="add-round">${icon('plus')} Add a round</button>` : ''}
+              <button class="btn ghost small" data-act="edit">Entry settings</button>
+              <button class="btn ghost small danger-text" data-act="reset">Reset rounds</button>
+            </div>`
+          : ''
+      }
+    </section>`;
+
+    const act = (sel, fn) => $(sel, body)?.addEventListener('click', fn);
+    act('[data-act=start]', async (ev) => {
+      if (!(await confirmDialog(`Start round 1 now? ${c.roundCount} rounds of ${c.roundMinutes} minutes will run back-to-back.`, { confirmLabel: 'Start', danger: false }))) return;
+      ev.target.disabled = true;
+      try {
+        state.event = { ...state.event, ...(await api.startContest(eventId)) };
+        toast('🌺 Round 1 is on!');
+        await refreshEvent();
+      } catch (err) {
+        toast(err.message, 'error');
+        renderPrizes();
+      }
+    });
+    $$('[data-act=add-round]', body).forEach((b) =>
+      b.addEventListener('click', async () => {
+        try {
+          state.event = { ...state.event, ...(await api.updateEvent(eventId, { roundCount: c.roundCount + 1 })) };
+          toast(`Added round ${c.roundCount + 1}`);
+          await refreshEvent();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }),
+    );
+    $$('[data-act=edit]', body).forEach((b) => b.addEventListener('click', () => $('[data-act=settings]', app).click()));
+    act('[data-act=reset]', async () => {
+      if (!(await confirmDialog('Reset all prize rounds? Winners are cleared and existing photos stop counting as entries. Use this after a practice run.', { confirmLabel: 'Reset' }))) return;
+      try {
+        state.event = { ...state.event, ...(await api.resetContest(eventId)) };
+        toast('Rounds reset');
+        await refreshEvent();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+    const draw = async (round, redraw, btn) => {
+      btn.disabled = true;
+      try {
+        const res = await api.draw(eventId, round, redraw);
+        state.event = { ...state.event, ...res.event };
+        toast(`🏆 ${res.winner.name} wins round ${round}! It’s on the TV now.`);
+        await refreshEvent();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    };
+    $$('[data-draw]', body).forEach((b) => b.addEventListener('click', () => draw(Number(b.dataset.draw), false, b)));
+    $$('[data-redraw]', body).forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!(await confirmDialog(`Redraw round ${b.dataset.redraw}? ${b.dataset.name} will be skipped for this round.`, { confirmLabel: 'Redraw' }))) return;
+        draw(Number(b.dataset.redraw), true, b);
+      }),
+    );
+  }
+
+  function celebrate(round) {
+    navigator.vibrate?.([80, 60, 80, 60, 200]);
+    openModal(
+      `<div class="win-modal"><div class="burst">🏆</div>
+        <p class="eyebrow">Round ${round} winner</p>
+        <h2>You won!</h2>
+        <p>Find the host to claim your prize. 🌺</p></div>`,
+      { className: 'small' },
+    );
+  }
+
   // ----- polling, timers, lifecycle -----
   const refreshEvent = async () => {
     try {
       const wasRevealed = isRevealed();
       const e = await api.getEvent(eventId);
       state.event = { ...state.event, ...e };
-      if (e.me) state.shotsUsed = e.me.shotsUsed;
+      if (e.me) {
+        state.me = e.me;
+        state.shotsUsed = e.me.shotsUsed;
+        for (const r of e.me.wins) {
+          if (!state.seenWins.has(r)) {
+            state.seenWins.add(r);
+            celebrate(r);
+          }
+        }
+      }
       updateHeader();
       if (state.tab === 'album') {
         if (!canSee()) renderAlbum();
         loadPhotos();
-      } else updateCameraChrome();
+      } else rerenderTab();
       if (!wasRevealed && isRevealed()) toast('🌺 The photos are developed!');
     } catch {}
   };
-  const poll = setInterval(refreshEvent, 15000);
+  const poll = setInterval(refreshEvent, 6000);
   let wasVisible = canSee();
   const tick = setInterval(() => {
     updateHeader();
+    const c = contestNow();
+    if (c.currentRound !== lastRound) {
+      // A round just opened or closed.
+      lastRound = c.currentRound;
+      state.me.roundEntries = 0;
+      state.maxedRound = null;
+      if (c.currentRound && !state.me.isHost) toast(`🎟️ Round ${c.currentRound} is open — every photo is a chance to win!`);
+      refreshEvent();
+    }
     const cd = $('.countdown', body);
-    if (cd) cd.textContent = timeUntil(state.event.revealAt - now());
+    if (cd && state.tab === 'prizes' && c.roundEndsAt) cd.textContent = clock(c.roundEndsAt - now());
+    else if (cd && state.event.revealAt) cd.textContent = timeUntil(state.event.revealAt - now());
+    if (state.tab === 'camera') updateContestBar();
     if (!wasVisible && canSee()) {
       wasVisible = true;
       refreshEvent();
@@ -926,28 +1189,34 @@ function printCard(event, link) {
 }
 
 function openSettings(event, onSaved) {
-  const later = !!event.revealAt;
+  const c = event.contest;
+  const started = !!c.startedAt;
   openModal(
     `<h2>Event settings</h2>
      <form class="form" autocomplete="off">
       <label class="field"><span>Event name</span><input name="name" required maxlength="80" value="${esc(event.name)}" /></label>
-      <fieldset class="field"><legend>Photos develop</legend>
-        <div class="seg">
-          <label><input type="radio" name="reveal" value="later" ${later ? 'checked' : ''}/><span>At a set time</span></label>
-          <label><input type="radio" name="reveal" value="now" ${later ? '' : 'checked'}/><span>Right away</span></label>
+      <fieldset class="field"><legend>Prize rounds</legend>
+        <div class="num-row">
+          <label><input type="number" name="roundCount" min="1" max="50" value="${c.roundCount}" inputmode="numeric" /><span>rounds</span></label>
+          <label><input type="number" name="roundMinutes" min="1" max="240" value="${c.roundMinutes}" inputmode="numeric" ${started ? 'disabled' : ''} /><span>min each</span></label>
+          <label><input type="number" name="maxEntries" min="1" max="100" value="${c.maxEntries}" inputmode="numeric" /><span>max entries</span></label>
         </div>
-        <div class="reveal-time" ${later ? '' : 'hidden'}>
-          <input type="datetime-local" name="revealAt" value="${toLocalInput(event.revealAt || presetTime('morning'))}" />
-        </div>
+        <p class="hint">${
+          started
+            ? 'Round length is locked once rounds start (reset the rounds to change it). A new entry limit applies to every draw from now on.'
+            : 'Max entries is per person, per round.'
+        }</p>
       </fieldset>
-      <fieldset class="field"><legend>Shots per guest</legend>
-        <input type="number" name="shots" min="0" max="500" value="${event.shotsPerGuest}" />
-        <p class="hint">0 means unlimited. Hosts are never limited.</p>
-      </fieldset>
-      <label class="toggle"><input type="checkbox" name="filmLook" ${event.filmLook ? 'checked' : ''}/>
-        <span><b>Film look</b><small>Applies to new shots.</small></span></label>
       <label class="toggle"><input type="checkbox" name="allowLibrary" ${event.allowLibrary ? 'checked' : ''}/>
-        <span><b>Allow camera-roll uploads</b></span></label>
+        <span><b>Allow camera-roll uploads</b><small>They count as entries too.</small></span></label>
+      <label class="toggle"><input type="checkbox" name="filmLook" ${event.filmLook ? 'checked' : ''}/>
+        <span><b>Film look</b><small>Applies to new in-app shots.</small></span></label>
+      ${
+        event.revealAt && !event.revealed
+          ? `<label class="toggle"><input type="checkbox" name="revealNow" />
+              <span><b>Show photos now</b><small>They’re currently hidden until ${esc(fmtWhen(event.revealAt))}, so the TV can’t show them.</small></span></label>`
+          : ''
+      }
       <div class="row end"><button class="btn primary" type="submit">Save</button></div>
      </form>
      <div class="danger-zone">
@@ -956,19 +1225,19 @@ function openSettings(event, onSaved) {
     {
       onOpen(m, close) {
         const form = $('form', m);
-        form.addEventListener('change', () => ($('.reveal-time', form).hidden = form.reveal.value !== 'later'));
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const revealAt = form.reveal.value === 'later' ? new Date(form.revealAt.value).getTime() : null;
-          if (form.reveal.value === 'later' && !Number.isFinite(revealAt)) return toast('Pick a reveal time', 'error');
+          const body = {
+            name: form.name.value,
+            roundCount: Number(form.roundCount.value) || c.roundCount,
+            maxEntries: Number(form.maxEntries.value) || c.maxEntries,
+            filmLook: form.filmLook.checked,
+            allowLibrary: form.allowLibrary.checked,
+          };
+          if (!started) body.roundMinutes = Number(form.roundMinutes.value) || c.roundMinutes;
+          if (form.revealNow?.checked) body.revealAt = null;
           try {
-            const updated = await api.updateEvent(event.id, {
-              name: form.name.value,
-              revealAt,
-              shotsPerGuest: Number(form.shots.value) || 0,
-              filmLook: form.filmLook.checked,
-              allowLibrary: form.allowLibrary.checked,
-            });
+            const updated = await api.updateEvent(event.id, body);
             identity.remember(updated);
             toast('Saved');
             close();

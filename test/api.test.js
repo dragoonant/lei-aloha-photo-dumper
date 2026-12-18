@@ -194,3 +194,144 @@ test('serves the QR code and the SPA routes', async () => {
     assert.match(r.text, /<div id="app">/);
   }
 });
+
+// ---------- prize rounds ----------
+
+async function contestSetup() {
+  const ev = await call('POST', '/api/events', { body: { name: 'Ice breaker', roundMinutes: 15, roundCount: 4, maxEntries: 5 } });
+  const id = ev.json.id;
+  const hostToken = { 'x-host-token': ev.json.hostToken };
+  const hostGuest = await call('POST', `/api/events/${id}/guests`, { headers: hostToken, body: { name: 'Host' } });
+  const kai = await call('POST', `/api/events/${id}/guests`, { body: { name: 'Kai' } });
+  const noa = await call('POST', `/api/events/${id}/guests`, { body: { name: 'Noa' } });
+  return {
+    id,
+    host: { ...hostToken, 'x-guest-token': hostGuest.json.token },
+    kai: { 'x-guest-token': kai.json.token },
+    noa: { 'x-guest-token': noa.json.token },
+  };
+}
+
+const upload = (id, headers, extra) => call('POST', `/api/events/${id}/photos`, { headers, form: uploadForm(extra) });
+
+test('prize rounds: entries, caps, draws, redraws and host exclusion', async () => {
+  const { id, host, kai, noa } = await contestSetup();
+
+  const early = await upload(id, kai);
+  assert.equal(early.json.round, null, 'photos before the start are not entries');
+  assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 409);
+
+  assert.equal((await call('POST', `/api/events/${id}/contest/start`, { headers: kai })).status, 403);
+  const started = await call('POST', `/api/events/${id}/contest/start`, { headers: host });
+  assert.equal(started.json.contest.status, 'running');
+  assert.equal(started.json.contest.currentRound, 1);
+  assert.equal((await call('POST', `/api/events/${id}/contest/start`, { headers: host })).status, 409);
+
+  for (let i = 0; i < 7; i++) await upload(id, kai);
+  const n = await upload(id, noa, { source: 'library' }).catch(() => null);
+  assert.equal(n.status, 403, 'library off by default in this event');
+  await call('PATCH', `/api/events/${id}`, { headers: host, body: { allowLibrary: true } });
+  const noaUp = await upload(id, noa, { source: 'library' });
+  assert.equal(noaUp.json.round, 1);
+  assert.equal(noaUp.json.roundEntries, 1);
+  await upload(id, host);
+  await upload(id, host);
+
+  const me = await call('GET', `/api/events/${id}`, { headers: kai });
+  assert.equal(me.json.me.roundEntries, 5, 'capped at max entries');
+  const hostView = await call('GET', `/api/events/${id}`, { headers: host });
+  assert.deepEqual(
+    hostView.json.entrants[1].map((e) => [e.name, e.entries]),
+    [
+      ['Kai', 5],
+      ['Noa', 1],
+    ],
+    'host is not an entrant',
+  );
+
+  assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 409, 'round still open');
+  assert.equal(
+    (await call('PATCH', `/api/events/${id}`, { headers: host, body: { roundMinutes: 10 } })).status,
+    409,
+    'round length locked after start',
+  );
+
+  // Jump ahead: round 1 closed, round 2 open.
+  db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
+  assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: kai })).status, 403);
+  const d1 = await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host });
+  assert.equal(d1.status, 201);
+  assert.ok(['Kai', 'Noa'].includes(d1.json.winner.name));
+  const chances = Object.fromEntries(d1.json.candidates.map((x) => [x.name, x.chance]));
+  assert.ok(Math.abs(chances.Kai - 5 / 6) < 1e-9 && Math.abs(chances.Noa - 1 / 6) < 1e-9);
+  assert.ok(d1.json.winner.photoId, 'a winning photo is picked');
+
+  assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 409, 'already drawn');
+  const d2 = await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host, body: { redraw: true } });
+  assert.equal(d2.status, 201);
+  assert.notEqual(d2.json.winner.name, d1.json.winner.name, 'redraw skips the previous winner');
+  const d3 = await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host, body: { redraw: true } });
+  assert.equal(d3.status, 409, 'nobody left');
+
+  const state = await call('GET', `/api/events/${id}`, { headers: d2.json.winner.name === 'Kai' ? kai : noa });
+  assert.equal(state.json.contest.rounds[0].winner.name, d2.json.winner.name);
+  assert.deepEqual(state.json.me.wins, [1]);
+  assert.equal(state.json.contest.currentRound, 2);
+
+  // Round 2 entries go to round 2.
+  const r2 = await upload(id, kai);
+  assert.equal(r2.json.round, 2);
+  assert.equal(r2.json.roundEntries, 1);
+});
+
+test('prize rounds: hide and disqualify', async () => {
+  const { id, host, kai, noa } = await contestSetup();
+  await call('POST', `/api/events/${id}/contest/start`, { headers: host });
+  const k = await upload(id, kai);
+  const n1 = await upload(id, noa);
+
+  const pid = n1.json.photo.id;
+  assert.equal((await call('PATCH', `/api/events/${id}/photos/${pid}`, { headers: kai, body: { hidden: true } })).status, 403);
+
+  // Disqualified: still on TV, no longer an entry.
+  const dq = await call('PATCH', `/api/events/${id}/photos/${pid}`, { headers: host, body: { disqualified: true } });
+  assert.equal(dq.json.disqualified, true);
+  let tv = await call('GET', `/api/events/${id}/tv`);
+  assert.ok(tv.json.photos.some((p) => p.id === pid));
+  assert.deepEqual(tv.json.entrants[1].map((e) => e.name), ['Kai']);
+
+  // Hidden: off the TV, out of guest album, image blocked for guests.
+  const kid = k.json.photo.id;
+  await call('PATCH', `/api/events/${id}/photos/${kid}`, { headers: host, body: { hidden: true } });
+  tv = await call('GET', `/api/events/${id}/tv`);
+  assert.ok(!tv.json.photos.some((p) => p.id === kid));
+  assert.deepEqual(tv.json.entrants[1], []);
+  const guestList = await call('GET', `/api/events/${id}/photos`, { headers: noa });
+  assert.ok(!guestList.json.photos.some((p) => p.id === kid));
+  assert.equal((await call('GET', `/api/photos/${kid}/full`)).status, 403);
+  assert.equal((await call('GET', `/api/photos/${kid}/full?h=${host['x-host-token']}`)).status, 200);
+  const hostList = await call('GET', `/api/events/${id}/photos`, { headers: host });
+  assert.equal(hostList.json.photos.find((p) => p.id === kid).hidden, true);
+
+  // Nobody eligible → can't draw.
+  db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
+  assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 409);
+});
+
+test('prize rounds: reset clears winners and entries; round count can grow', async () => {
+  const { id, host, kai } = await contestSetup();
+  await call('POST', `/api/events/${id}/contest/start`, { headers: host });
+  await upload(id, kai);
+  db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
+  assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 201);
+
+  const more = await call('PATCH', `/api/events/${id}`, { headers: host, body: { roundCount: 6 } });
+  assert.equal(more.json.contest.roundCount, 6);
+  const fewer = await call('PATCH', `/api/events/${id}`, { headers: host, body: { roundCount: 1 } });
+  assert.equal(fewer.json.contest.roundCount, 2, "can't drop below the running round");
+
+  const reset = await call('POST', `/api/events/${id}/contest/reset`, { headers: host });
+  assert.equal(reset.json.contest.status, 'not_started');
+  const tv = await call('GET', `/api/events/${id}/tv`);
+  assert.ok(tv.json.photos.every((p) => p.round === null));
+});

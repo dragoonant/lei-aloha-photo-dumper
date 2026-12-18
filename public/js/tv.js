@@ -1,0 +1,383 @@
+// TV screen: live slideshow of uploads, round countdown, join QR and winner reveals.
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const eventId = location.pathname.match(/^\/e\/([a-z0-9]+)/i)?.[1]?.toLowerCase();
+const POLL_MS = 2500;
+const DWELL_NEW_MS = 6000; // a fresh upload stays up this long
+const DWELL_FAST_MS = 3500; // ...or this long when a burst of uploads is queued
+const DWELL_RANDOM_MS = 7000; // replaying older photos
+const DRAW_SPIN_MS = 6500;
+const DRAW_HOLD_MS = 22000;
+
+const state = {
+  event: null,
+  photos: [], // chronological
+  byId: new Map(),
+  queue: [], // new photo ids waiting for their moment
+  seenPhotos: new Set(),
+  seenDraws: new Set(),
+  recent: [], // recently shown ids (avoid repeats)
+  current: null,
+  layer: 'a',
+  skew: 0,
+  drawing: false,
+  first: true,
+  slideTimer: null,
+};
+const now = () => Date.now() + state.skew;
+
+// ---------- formatting ----------
+
+function mmss(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// ---------- decoration ----------
+
+$('.hibiscus g').innerHTML =
+  [0, 72, 144, 216, 288]
+    .map((a) => `<path transform="rotate(${a})" d="M0 0C-9-6-14-20-6-27C-2-30 2-30 6-27C14-20 9-6 0 0Z" fill="#ef6a52"/>`)
+    .join('') + '<circle r="5" fill="#f6b83c"/>';
+
+// ---------- data ----------
+
+async function poll() {
+  try {
+    const res = await fetch(`/api/events/${eventId}/tv`, { cache: 'no-store' });
+    if (res.status === 404) return fatal('Event not found — check the link.');
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    state.skew = data.now - Date.now();
+    ingest(data);
+    $('.offline').hidden = true;
+  } catch {
+    $('.offline').hidden = false;
+  }
+}
+
+function ingest(data) {
+  const firstLoad = state.first;
+  state.first = false;
+  state.event = data;
+  document.title = `${data.name} · TV`;
+
+  const ids = new Set(data.photos.map((p) => p.id));
+  state.photos = data.photos;
+  state.byId = new Map(data.photos.map((p) => [p.id, p]));
+  // Drop queued/current photos the host hid or deleted.
+  state.queue = state.queue.filter((id) => ids.has(id));
+  if (state.current && !ids.has(state.current)) nextSlide(true);
+
+  for (const p of data.photos) {
+    if (state.seenPhotos.has(p.id)) continue;
+    state.seenPhotos.add(p.id);
+    // On first load, start with the most recent few instead of the whole backlog.
+    if (!firstLoad) state.queue.push(p.id);
+  }
+  if (firstLoad) state.queue = data.photos.slice(-3).map((p) => p.id);
+
+  renderSide();
+  renderStrip();
+
+  // New winners → reveal. On first load just remember the existing ones.
+  for (const r of data.contest.rounds || []) {
+    if (!r.winner) continue;
+    if (state.seenDraws.has(r.winner.drawId)) continue;
+    state.seenDraws.add(r.winner.drawId);
+    const fresh = now() - r.winner.at < 3 * 60_000;
+    if (!firstLoad && fresh) playDraw(r);
+  }
+
+  $('.empty').hidden = data.photos.length > 0;
+  if (!state.current && !state.slideTimer) nextSlide();
+}
+
+// ---------- slideshow ----------
+
+function pickNext() {
+  while (state.queue.length) {
+    const id = state.queue.shift();
+    if (state.byId.has(id)) return { id, isNew: true };
+  }
+  const pool = state.photos.filter((p) => !state.recent.includes(p.id));
+  const from = pool.length ? pool : state.photos;
+  if (!from.length) return null;
+  // Lean towards recent uploads when replaying.
+  const idx = Math.floor(from.length * (1 - Math.random() ** 1.6));
+  return { id: from[Math.min(idx, from.length - 1)].id, isNew: false };
+}
+
+async function nextSlide(immediate = false) {
+  clearTimeout(state.slideTimer);
+  state.slideTimer = null;
+  const pick = pickNext();
+  if (!pick) {
+    state.current = null;
+    $('.caption').hidden = true;
+    for (const el of document.querySelectorAll('.slide')) el.classList.remove('show');
+    state.slideTimer = setTimeout(nextSlide, 1500);
+    return;
+  }
+  const photo = state.byId.get(pick.id);
+  const nextLayer = state.layer === 'a' ? 'b' : 'a';
+  const el = $(`.slide[data-layer="${nextLayer}"]`);
+  const img = $('img', el);
+  img.src = photo.fullUrl;
+  try {
+    await img.decode();
+  } catch {
+    // Broken image: skip it.
+    state.slideTimer = setTimeout(nextSlide, immediate ? 0 : 300);
+    return;
+  }
+  $('.bg', el).style.backgroundImage = `url("${photo.thumbUrl}")`;
+  el.classList.add('show');
+  el.classList.toggle('kenburns', !pick.isNew);
+  $(`.slide[data-layer="${state.layer}"]`).classList.remove('show');
+  state.layer = nextLayer;
+  state.current = photo.id;
+  state.recent = [photo.id, ...state.recent].slice(0, Math.min(12, Math.floor(state.photos.length / 2)));
+
+  const cap = $('.caption');
+  cap.hidden = false;
+  cap.classList.toggle('is-new', pick.isNew);
+  $('.who', cap).textContent = `📸 ${photo.guestName}`;
+  cap.classList.remove('pop');
+  void cap.offsetWidth;
+  cap.classList.add('pop');
+
+  const dwell = pick.isNew ? (state.queue.length > 3 ? DWELL_FAST_MS : DWELL_NEW_MS) : DWELL_RANDOM_MS;
+  state.slideTimer = setTimeout(nextSlide, dwell);
+  renderStrip();
+}
+
+// ---------- sidebar ----------
+
+function renderSide() {
+  const e = state.event;
+  const c = e.contest;
+  $('.event-name').textContent = e.name;
+  $('.code').textContent = e.id;
+  $('.host').textContent = location.host;
+  const qr = `/api/events/${e.id}/qr.svg`;
+  if (!$('.qr').src.endsWith(qr)) {
+    $('.qr').src = qr;
+    $('.empty-qr').src = qr;
+  }
+  renderStatus();
+
+  // Rounds that closed but haven't been drawn yet.
+  const entrants = e.entrants || {};
+  const waiting = (c.rounds || []).filter(
+    (r) => now() >= r.endsAt && !r.winner && (entrants[r.round] || []).length,
+  );
+  const pending = $('.pending');
+  pending.hidden = !waiting.length;
+  pending.innerHTML = waiting
+    .map((r) => `<p>🥁 Round ${r.round} winner coming up…</p>`)
+    .join('');
+
+  const winners = (c.rounds || []).filter((r) => r.winner);
+  $('.winners').hidden = !winners.length;
+  $('.winners ol').innerHTML = winners
+    .map((r) => `<li><span class="wr">Round ${r.round}</span><b>${esc(r.winner.name)}</b></li>`)
+    .join('');
+}
+
+function liveRound(c) {
+  if (!c.startedAt) return null;
+  const t = now();
+  return (c.rounds || []).find((r) => t >= r.startsAt && t < r.endsAt) || null;
+}
+
+function renderStatus() {
+  const e = state.event;
+  if (!e) return;
+  const c = e.contest;
+  const r = liveRound(c);
+  const el = $('.status');
+  let html;
+  if (r) {
+    const list = (e.entrants || {})[r.round] || [];
+    const entries = list.reduce((s, x) => s + x.entries, 0);
+    const left = r.endsAt - now();
+    html = `<p class="kicker"><span class="dot"></span>Round ${r.round} of ${c.roundCount}</p>
+      <p class="clock ${left < 60_000 ? 'hurry' : ''}">${mmss(left)}</p>
+      <p class="sub"><b>${entries}</b> ${entries === 1 ? 'entry' : 'entries'} from <b>${list.length}</b> ${
+        list.length === 1 ? 'guest' : 'guests'
+      }</p>
+      <p class="rule">Every photo = a chance to win · max ${c.maxEntries} per person</p>`;
+  } else if (!c.startedAt) {
+    html = `<p class="kicker">Prize rounds</p>
+      <p class="big">Starting soon</p>
+      <p class="rule">${c.roundCount} rounds · every photo = a chance to win (max ${c.maxEntries} per person per round)</p>`;
+  } else {
+    html = `<p class="kicker">Prize rounds</p>
+      <p class="big">That’s a wrap!</p>
+      <p class="rule">Keep the photos coming — they’ll keep showing up here.</p>`;
+  }
+  if (el.innerHTML !== html) el.innerHTML = html;
+  el.classList.toggle('live', !!r);
+}
+
+// ---------- filmstrip ----------
+
+function renderStrip() {
+  const latest = state.photos.slice(-14).reverse();
+  const html = latest
+    .map(
+      (p) =>
+        `<div class="thumb ${p.id === state.current ? 'on' : ''}" style="background-image:url('${esc(p.thumbUrl)}')"></div>`,
+    )
+    .join('');
+  const strip = $('.strip');
+  if (strip.innerHTML !== html) strip.innerHTML = html;
+}
+
+// ---------- winner reveal ----------
+
+const drawQueue = [];
+
+function playDraw(round) {
+  drawQueue.push(round);
+  if (!state.drawing) runNextDraw();
+}
+
+async function runNextDraw() {
+  const round = drawQueue.shift();
+  if (!round) {
+    state.drawing = false;
+    return;
+  }
+  state.drawing = true;
+  clearTimeout(state.slideTimer); // pause the slideshow underneath
+
+  const w = round.winner;
+  const overlay = $('.draw');
+  const names = ((state.event.entrants || {})[round.round] || []).map((x) => x.name);
+  if (!names.includes(w.name)) names.push(w.name);
+  // Repeat the pool so the spinner has plenty to cycle through.
+  const pool = names.length > 1 ? names : [w.name, '…', w.name];
+
+  $('.draw-kicker').textContent = `Round ${round.round} prize drawing`;
+  $('.draw-result').hidden = true;
+  $('.slot').classList.remove('landed');
+  overlay.classList.remove('done');
+  overlay.hidden = false;
+  requestAnimationFrame(() => overlay.classList.add('show'));
+
+  // Slot-machine spin that decelerates onto the winner.
+  const slot = $('.slot-name');
+  const start = performance.now();
+  let i = Math.floor(Math.random() * pool.length);
+  await new Promise((resolve) => {
+    const step = () => {
+      const t = (performance.now() - start) / DRAW_SPIN_MS;
+      if (t >= 1) return resolve();
+      i = (i + 1) % pool.length;
+      if (pool[i] === w.name && pool.length > 1 && t < 0.97) i = (i + 1) % pool.length;
+      slot.textContent = pool[i];
+      slot.classList.remove('tick');
+      void slot.offsetWidth;
+      slot.classList.add('tick');
+      // 50ms → ~600ms between names
+      setTimeout(step, 50 + 550 * t ** 3);
+    };
+    step();
+  });
+  slot.textContent = w.name;
+  $('.slot').classList.add('landed');
+  overlay.classList.add('done');
+
+  const photo = w.photoId && state.byId.get(w.photoId);
+  const img = $('.draw-photo');
+  img.hidden = !photo;
+  if (photo) img.src = photo.fullUrl;
+  $('.draw-meta').textContent = `with ${w.entries} ${w.entries === 1 ? 'entry' : 'entries'} in round ${round.round}`;
+  $('.draw-result').hidden = false;
+  confetti();
+
+  await new Promise((r) => setTimeout(r, DRAW_HOLD_MS));
+  overlay.classList.remove('show');
+  await new Promise((r) => setTimeout(r, 600));
+  overlay.hidden = true;
+  $('.confetti').innerHTML = '';
+  nextSlide();
+  runNextDraw();
+}
+
+function confetti() {
+  const box = $('.confetti');
+  const colors = ['#ef6a52', '#f6b83c', '#3fb3ad', '#fbf4ea', '#ff9ac1'];
+  let html = '';
+  for (let i = 0; i < 160; i++) {
+    const left = Math.random() * 100;
+    const delay = Math.random() * 1.2;
+    const dur = 3 + Math.random() * 3;
+    const size = 8 + Math.random() * 10;
+    const rot = Math.random() * 360;
+    html += `<i style="left:${left}%;width:${size}px;height:${size * 0.45}px;background:${
+      colors[i % colors.length]
+    };animation-delay:${delay}s;animation-duration:${dur}s;transform:rotate(${rot}deg)"></i>`;
+  }
+  box.innerHTML = html;
+}
+
+// ---------- full screen, wake lock, cursor ----------
+
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen');
+  } catch {}
+}
+// The browser drops the wake lock when the tab is hidden; take it again on return.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && (!wakeLock || wakeLock.released)) keepAwake();
+});
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+const startBtn = $('.start');
+startBtn.hidden = !!document.fullscreenElement;
+startBtn.addEventListener('click', () => {
+  toggleFullscreen();
+  keepAwake();
+  startBtn.hidden = true;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'f' || e.key === 'F') {
+    toggleFullscreen();
+    startBtn.hidden = true;
+  }
+  if (e.key === 'ArrowRight') nextSlide(true);
+});
+
+let cursorTimer;
+document.addEventListener('mousemove', () => {
+  document.body.classList.remove('no-cursor');
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => document.body.classList.add('no-cursor'), 2500);
+});
+
+function fatal(msg) {
+  document.body.innerHTML = `<div class="fatal"><h1>${esc(msg)}</h1></div>`;
+}
+
+// ---------- go ----------
+
+if (!eventId) fatal('Missing event code');
+else {
+  poll();
+  setInterval(poll, POLL_MS);
+  setInterval(renderStatus, 250);
+  keepAwake();
+}

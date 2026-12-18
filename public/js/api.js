@@ -75,6 +75,12 @@ export const api = {
   rename: (id, name) => request('PATCH', `/api/events/${id}/guests/me`, { eventId: id, body: { name } }),
   photos: (id) => request('GET', `/api/events/${id}/photos`, { eventId: id }),
   deletePhoto: (id, photoId) => request('DELETE', `/api/events/${id}/photos/${photoId}`, { eventId: id }),
+  moderatePhoto: (id, photoId, flags) =>
+    request('PATCH', `/api/events/${id}/photos/${photoId}`, { eventId: id, body: flags }),
+  startContest: (id) => request('POST', `/api/events/${id}/contest/start`, { eventId: id, body: {} }),
+  resetContest: (id) => request('POST', `/api/events/${id}/contest/reset`, { eventId: id, body: {} }),
+  draw: (id, round, redraw = false) =>
+    request('POST', `/api/events/${id}/rounds/${round}/draw`, { eventId: id, body: { redraw } }),
   uploadPhoto(id, { photo, thumb, width, height, takenAt, source }) {
     const form = new FormData();
     form.append('width', width);
