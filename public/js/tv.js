@@ -69,10 +69,27 @@ xmas.startSnow($('.snow'));
 // A Christmas effect plays over each photo change, unless the previous one is still going.
 let fxBusyUntil = 0;
 function playEffect() {
-  if (Date.now() < fxBusyUntil || state.drawing) return;
+  if (Date.now() < fxBusyUntil || state.drawing) return null;
   const name = xmas.nextEffect();
   fxBusyUntil = Date.now() + xmas.EFFECTS[name]($('.stage .fx'));
+  return name;
 }
+const EFFECT_NAMES = {
+  sleigh: "Santa's sleigh",
+  reindeer: 'Reindeer peek',
+  presents: 'Falling presents',
+  forest: 'Christmas tree forest',
+  surfSanta: 'Surfing Santa',
+  train: 'Toy train',
+  snowman: 'Snowman',
+  gingerbread: 'Gingerbread parade',
+  penguins: 'Sliding penguins',
+  ornaments: 'Swinging ornaments',
+  elves: 'Peeking elves',
+  snowballs: 'Snowball fight',
+  banner: 'Mele Kalikimaka banner',
+  fireworks: 'Star fireworks',
+};
 
 // ---------- data ----------
 
@@ -434,6 +451,12 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') nextSlide(true);
   // Preview the winner sounds and effects without a real draw.
   if (e.key === 't' || e.key === 'T') testReveal();
+  // Preview the Christmas effects one by one.
+  if (e.key === 'e' || e.key === 'E') {
+    fxBusyUntil = 0;
+    const name = playEffect();
+    if (name) notice(`🎄 Effect: ${EFFECT_NAMES[name] || name}`);
+  }
 });
 
 function testReveal() {

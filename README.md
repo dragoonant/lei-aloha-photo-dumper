@@ -32,9 +32,24 @@ The TV is its own app at **`/tv`**, and guests never see a link to it. On the la
 
 The laptop remembers the pairing across reloads.
 
-**Keys:** **F** toggles full screen, **→** skips to the next photo, **M** mutes or unmutes the sound, **T** plays a quick drumroll test, and **Shift+D** disconnects the screen. The screen stays awake, the cursor hides itself, and the app reconnects on its own if the Wi-Fi drops.
+**Keys:** **F** toggles full screen, **→** skips to the next photo, **M** mutes or unmutes the sound, **T** plays a quick drumroll test, **E** plays the next Christmas effect, and **Shift+D** disconnects the screen. The screen stays awake, the cursor hides itself, and the app reconnects on its own if the Wi-Fi drops.
 
-**Christmas theme:** snow falls over the whole screen, lights hang along the top and trees stand in the corners. Each photo change uses a different reveal (star, bauble, gift-wrap, curtain, zoom or fade) together with one of four effects in rotation: Santa's sleigh flying across, reindeer popping up, presents falling, or a forest of trees springing up.
+**Christmas theme:** snow falls over the whole screen, lights hang along the top and trees stand in the corners. Each photo change uses one of 8 reveals (star, circle, gift-wrap, curtain, zoom, fade, candy-cane stripes or diamond) together with one of 14 effects, shuffled so each comes round regularly:
+
+- Santa's sleigh flying across
+- reindeer popping up
+- presents falling
+- a forest of trees springing up
+- Santa surfing a wave in an aloha shirt and lei
+- a toy train full of presents
+- a snowman who waves and tips his hat
+- a gingerbread parade
+- penguins in Santa hats belly-sliding
+- ornaments swinging down on strings
+- elves peeking in and winking
+- a snowball fight
+- a plane towing a "Mele Kalikimaka!" banner
+- star fireworks
 
 **Sound:** the winner reveal plays a drumroll during the spin, then a cymbal crash, a "ta-da" and sleigh bells. The sounds are generated in the browser, so there are no audio files. Browsers only allow sound after a click on the page, so click **Start TV mode** (or anywhere) once. If sound isn't on yet, the TV shows a small reminder in the corner.
 

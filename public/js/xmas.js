@@ -352,7 +352,320 @@ export function forest(box) {
   return 4600;
 }
 
-export const EFFECTS = { sleigh, reindeer, presents, forest };
+// ---------- more effects ----------
+
+function spawn(box, cls, html, css = {}) {
+  const el = document.createElement('div');
+  el.className = cls;
+  el.innerHTML = html;
+  for (const [k, v] of Object.entries(css)) {
+    if (k.startsWith('--')) el.style.setProperty(k, v);
+    else el.style[k] = v;
+  }
+  box.appendChild(el);
+  return el;
+}
+
+const SKIN = '#f6c9a8';
+
+/** Mele Kalikimaka! Santa in an aloha shirt and lei, surfing a wave along the bottom. */
+export function surfSanta(box) {
+  const waveLayer = (fill, cls) =>
+    `<svg class="${cls}" viewBox="0 0 2000 100" preserveAspectRatio="none"><path d="M0 40 ${Array.from(
+      { length: 16 },
+      (_, i) => `Q${i * 125 + 62.5} ${i % 2 ? 62 : 14} ${(i + 1) * 125} 40`,
+    ).join(' ')} V100 H0 Z" fill="${fill}"/><path d="M0 40 ${Array.from(
+      { length: 16 },
+      (_, i) => `Q${i * 125 + 62.5} ${i % 2 ? 62 : 14} ${(i + 1) * 125} 40`,
+    ).join(' ')}" stroke="#fff" stroke-width="5" fill="none" stroke-dasharray="14 10" vector-effect="non-scaling-stroke"/></svg>`;
+  const wave = spawn(box, 'surf-wave', waveLayer('#4fb3e8', 'w2') + waveLayer('#1e88c8', 'w1'));
+  const santa = spawn(
+    box,
+    'surfer',
+    `<svg viewBox="0 0 200 230">
+      <ellipse cx="100" cy="205" rx="94" ry="12" fill="#ffd23b"/><path d="M14 205 H186" stroke="${RED}" stroke-width="4"/>
+      <path d="M84 200 L90 162 M116 200 L110 162" stroke="${SKIN}" stroke-width="11" stroke-linecap="round"/>
+      <path d="M78 150 H122 L126 174 H104 L100 164 L96 174 H74 Z" fill="#2b6cb0"/>
+      <path d="M78 110 L46 94" stroke="${RED}" stroke-width="12" stroke-linecap="round"/><circle cx="43" cy="93" r="7" fill="${SKIN}"/>
+      <g class="shaka"><path d="M122 110 L150 84" stroke="${RED}" stroke-width="12" stroke-linecap="round"/><circle cx="153" cy="81" r="7" fill="${SKIN}"/><path d="M153 81 L162 74 M153 81 L146 72" stroke="${SKIN}" stroke-width="4" stroke-linecap="round"/></g>
+      <path d="M76 104 Q100 92 124 104 L127 154 H73 Z" fill="${RED}"/>
+      <g fill="#fff"><circle cx="88" cy="122" r="4.5"/><circle cx="113" cy="134" r="4.5"/><circle cx="92" cy="145" r="3.5"/><circle cx="115" cy="114" r="3.5"/></g>
+      <g fill="${GOLD}"><circle cx="88" cy="122" r="1.6"/><circle cx="113" cy="134" r="1.6"/><circle cx="92" cy="145" r="1.3"/><circle cx="115" cy="114" r="1.3"/></g>
+      <path d="M84 102 Q100 126 116 102" stroke="#ff7ad1" stroke-width="7" stroke-dasharray="0.1 6" stroke-linecap="round" fill="none"/>
+      <circle cx="100" cy="76" r="15" fill="${SKIN}"/>
+      <path d="M84 76 Q86 108 100 110 Q114 108 116 76 Q108 87 100 87 Q92 87 84 76Z" fill="#fff"/>
+      <rect x="87" y="69" width="11" height="7" rx="2.5" fill="#111"/><rect x="102" y="69" width="11" height="7" rx="2.5" fill="#111"/><path d="M98 72 H102" stroke="#111" stroke-width="2"/>
+      <path d="M84 66 Q88 44 110 42 Q128 42 135 62 Q124 56 118 60 L116 66 Z" fill="${RED}"/>
+      <rect x="82" y="61" width="37" height="8" rx="4" fill="#fff"/><circle cx="135" cy="63" r="6" fill="#fff"/>
+    </svg>`,
+  );
+  remove(wave, 5300);
+  remove(santa, 5300);
+  return 5600;
+}
+
+/** A toy train full of presents chugs along the bottom, puffing smoke. */
+export function train(box) {
+  const wheel = (x, r) =>
+    `<g class="wheel"><circle cx="${x}" cy="${118 - r}" r="${r}" fill="${RED}" stroke="${GOLD}" stroke-width="3"/><path d="M${x - r} ${118 - r} H${x + r} M${x} ${118 - 2 * r} V118" stroke="${GOLD}" stroke-width="2"/></g>`;
+  const car = (x, color, load) => `
+    <rect x="${x}" y="70" width="104" height="26" rx="4" fill="${color}"/>
+    <rect x="${x}" y="70" width="104" height="5" fill="${GOLD}"/>
+    ${load}
+    ${wheel(x + 24, 11)}${wheel(x + 80, 11)}
+    <path d="M${x - 14} 88 H${x}" stroke="#333" stroke-width="4"/>`;
+  const box1 = `<rect x="178" y="42" width="30" height="28" rx="2" fill="${GOLD}"/><rect x="190" y="42" width="6" height="28" fill="${RED}"/>
+    <rect x="212" y="50" width="26" height="20" rx="2" fill="#2b6cb0"/><rect x="222" y="50" width="6" height="20" fill="#fff"/>
+    <rect x="242" y="36" width="20" height="34" rx="2" fill="${RED}"/><rect x="249" y="36" width="6" height="34" fill="${GOLD}"/>`;
+  const tree = `<path d="M346 16 L370 50 H360 L378 70 H314 L332 50 H322 Z" fill="${GREEN}"/><polygon points="${starPoints(346, 14, 8, 3.5)}" fill="${GOLD}"/>
+    <circle cx="340" cy="44" r="3" fill="#e23b3b"/><circle cx="352" cy="58" r="3" fill="#4fa3ff"/><circle cx="334" cy="62" r="3" fill="${GOLD}"/>`;
+  const canes = `<g stroke-width="7" fill="none" stroke-linecap="round">
+    <path d="M430 70 V34 Q430 24 440 24 Q450 24 450 34" stroke="#fff"/><path d="M430 70 V34 Q430 24 440 24 Q450 24 450 34" stroke="${RED}" stroke-dasharray="5 5"/>
+    <path d="M462 70 V40 Q462 30 472 30 Q482 30 482 40" stroke="#fff"/><path d="M462 70 V40 Q462 30 472 30 Q482 30 482 40" stroke="${RED}" stroke-dasharray="5 5"/></g>
+    <circle cx="500" cy="60" r="10" fill="#fbfdff"/><circle cx="500" cy="44" r="7" fill="#fbfdff"/>`;
+  const el = spawn(
+    box,
+    'train',
+    `<svg viewBox="0 0 530 125">
+      <rect x="84" y="10" width="70" height="12" rx="3" fill="#222"/>
+      <rect x="92" y="20" width="56" height="62" rx="4" fill="#c62828"/>
+      <rect x="104" y="32" width="30" height="22" rx="3" fill="#ffe9a3"/>
+      <rect x="20" y="44" width="78" height="38" rx="17" fill="${GREEN}"/>
+      <rect x="44" y="44" width="6" height="38" fill="${GOLD}"/><rect x="68" y="44" width="6" height="38" fill="${GOLD}"/>
+      <path d="M34 44 L29 18 H55 L50 44 Z" fill="#222"/><rect x="26" y="14" width="32" height="7" rx="2" fill="#333"/>
+      <circle cx="18" cy="58" r="7" fill="#ffe27a"/>
+      <path d="M22 84 L4 110 H34 Z" fill="${GOLD}"/>
+      <rect x="14" y="82" width="140" height="10" fill="#333"/>
+      ${wheel(48, 14)}${wheel(88, 14)}${wheel(130, 14)}
+      ${car(168, '#2f6fbf', box1)}${car(296, RED, tree)}${car(424, '#7b3fa0', canes)}
+    </svg>`,
+  );
+  const timer = setInterval(() => {
+    const b = box.getBoundingClientRect();
+    const s = el.getBoundingClientRect();
+    if (!s.width) return;
+    const p = spawn(box, 'puff', '', {
+      left: `${s.left - b.left + s.width * (42 / 530)}px`,
+      top: `${s.top - b.top + s.height * (12 / 125)}px`,
+      '--s': rand(0.7, 1.3).toFixed(2),
+    });
+    remove(p, 1600);
+  }, 180);
+  setTimeout(() => clearInterval(timer), 5200);
+  remove(el, 5600);
+  return 5800;
+}
+
+/** A snowman slides in from a corner, waves and tips his hat. */
+export function snowman(box) {
+  const side = Math.random() < 0.5 ? 'left' : 'right';
+  const el = spawn(
+    box,
+    `snowman ${side}`,
+    `<svg viewBox="0 0 170 250">
+      <g class="arm-l"><path d="M50 118 L12 96 M26 104 L18 88 M20 100 L4 102" stroke="#6b3f22" stroke-width="4.5" stroke-linecap="round" fill="none"/></g>
+      <g class="arm-r"><path d="M120 118 L156 88 M144 98 L156 102 M150 92 L150 76" stroke="#6b3f22" stroke-width="4.5" stroke-linecap="round" fill="none"/></g>
+      <circle cx="85" cy="198" r="50" fill="#f7fbff"/><circle cx="85" cy="124" r="38" fill="#f7fbff"/><circle cx="85" cy="68" r="29" fill="#f7fbff"/>
+      <path d="M50 214 Q85 240 120 214" stroke="#d6e4f0" stroke-width="6" fill="none"/>
+      <g fill="#222"><circle cx="85" cy="114" r="4.5"/><circle cx="85" cy="134" r="4.5"/><circle cx="85" cy="186" r="5"/><circle cx="85" cy="206" r="5"/>
+        <circle cx="75" cy="62" r="3.8"/><circle cx="95" cy="62" r="3.8"/>
+        <circle cx="72" cy="78" r="2"/><circle cx="79" cy="82" r="2"/><circle cx="86" cy="83" r="2"/><circle cx="93" cy="81" r="2"/><circle cx="99" cy="77" r="2"/></g>
+      <path d="M85 69 L118 75 L85 76 Z" fill="#ff8a1f"/>
+      <path d="M56 92 Q85 104 114 92 L114 102 Q85 114 56 102 Z" fill="${RED}"/>
+      <path d="M98 100 L108 138 L94 136 Z" fill="${RED}"/>
+      <path d="M66 96 v10 M78 99 v10 M90 99 v10 M102 97 v10 M98 116 l10 -2 M100 126 l9 -2" stroke="#fff" stroke-width="3"/>
+      <g class="hat"><rect x="54" y="38" width="62" height="8" rx="4" fill="#222"/><rect x="64" y="4" width="42" height="36" rx="3" fill="#222"/>
+        <rect x="64" y="29" width="42" height="7" fill="${RED}"/><circle cx="99" cy="31" r="3.5" fill="${RED}"/><path d="M92 33 l-8 -4 l4 8 Z" fill="${GREEN}"/></g>
+    </svg>`,
+  );
+  remove(el, 4600);
+  return 4800;
+}
+
+/** A parade of hopping gingerbread men across the bottom. */
+export function gingerbread(box) {
+  const C = '#b5652b';
+  const man = (i) => `<div class="ginger" style="animation-delay:${(i * 0.13).toFixed(2)}s"><svg viewBox="0 0 100 130">
+      <g stroke="${C}" stroke-linecap="round"><path d="M38 54 L12 64" stroke-width="17"/><path d="M62 54 L88 64" stroke-width="17"/>
+        <path d="M42 86 L32 118" stroke-width="19"/><path d="M58 86 L68 118" stroke-width="19"/></g>
+      <rect x="31" y="42" width="38" height="50" rx="14" fill="${C}"/><circle cx="50" cy="26" r="21" fill="${C}"/>
+      <g stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round">
+        <path d="M8 60 l3 6 l3 -6 l3 6"/><path d="M83 60 l3 6 l3 -6 l3 6"/><path d="M25 116 l4 4 l4 -4 l4 4"/><path d="M63 116 l4 4 l4 -4 l4 4"/>
+        <path d="M41 32 Q50 40 59 32"/></g>
+      <circle cx="42" cy="22" r="3.2" fill="#fff"/><circle cx="58" cy="22" r="3.2" fill="#fff"/>
+      <circle cx="50" cy="54" r="4" fill="${i % 2 ? '#e23b3b' : '#2fa36b'}"/><circle cx="50" cy="68" r="4" fill="${i % 2 ? '#2fa36b' : '#e23b3b'}"/><circle cx="50" cy="82" r="4" fill="${GOLD}"/>
+      <path d="M36 44 L50 50 L64 44 L60 38 L50 44 L40 38 Z" fill="${['#e23b3b', '#2fa36b', '#4fa3ff'][i % 3]}"/>
+    </svg></div>`;
+  const el = spawn(box, 'parade', Array.from({ length: 6 }, (_, i) => man(i)).join(''));
+  remove(el, 5400);
+  return 5600;
+}
+
+/** Penguins in Santa hats belly-slide across the snow. */
+export function penguins(box) {
+  const penguin = `<svg viewBox="0 0 170 80">
+    <ellipse cx="88" cy="52" rx="64" ry="22" fill="#1d2330"/><ellipse cx="86" cy="60" rx="52" ry="13" fill="#fff"/>
+    <path d="M92 42 Q124 22 146 32 Q122 40 104 52 Z" fill="#0f141d"/>
+    <path d="M150 46 L168 38 L164 52 Z M150 56 L168 54 L160 64 Z" fill="#ff9f1c"/>
+    <circle cx="34" cy="42" r="21" fill="#1d2330"/><ellipse cx="29" cy="46" rx="13" ry="12" fill="#fff"/>
+    <circle cx="25" cy="42" r="3.2" fill="#111"/><circle cx="26" cy="41" r="1" fill="#fff"/>
+    <circle cx="30" cy="52" r="3.5" fill="#ff8a8a" opacity=".6"/>
+    <path d="M14 46 L0 50 L14 53 Z" fill="#ff9f1c"/>
+    <path d="M20 28 Q32 6 54 14 Q66 20 74 30 Q62 26 52 27 L48 30 Z" fill="${RED}"/>
+    <path d="M16 30 Q32 18 50 29" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="74" cy="31" r="6" fill="#fff"/>
+  </svg>`;
+  for (let i = 0; i < 3; i++) {
+    const el = spawn(box, 'penguin', penguin, {
+      bottom: `${(1 + i * 2.6).toFixed(1)}vh`,
+      animationDelay: `${(i * 0.55).toFixed(2)}s`,
+      height: `${(10 - i * 1.2).toFixed(1)}vh`,
+    });
+    remove(el, 4400 + i * 550);
+  }
+  return 5200;
+}
+
+/** Shiny ornaments drop down on strings from the top and swing. */
+export function ornaments(box) {
+  const xs = [4, 13, 22, 76, 85, 94, 48];
+  xs.slice(0, Math.random() < 0.5 ? 6 : 7).forEach((x, i) => {
+    const color = ORNAMENTS[i % ORNAMENTS.length];
+    const band = color === GOLD || color === '#ffffff' ? RED : GOLD;
+    const el = spawn(
+      box,
+      'bauble',
+      `<i class="string"></i><svg viewBox="0 0 60 72">
+        <rect x="23" y="2" width="14" height="10" rx="2" fill="${GOLD}"/>
+        <circle cx="30" cy="42" r="28" fill="${color}"/>
+        <path d="M3 36 Q30 46 57 36" stroke="#fff" stroke-width="4" opacity=".75" fill="none"/>
+        <path d="M2 48 l7 -6 l7 6 l7 -6 l7 6 l7 -6 l7 6 l7 -6 l7 6" stroke="${band}" stroke-width="3" fill="none"/>
+        <ellipse cx="20" cy="30" rx="6" ry="9" fill="#fff" opacity=".45"/>
+      </svg>`,
+      {
+        left: `${x + rand(-1.5, 1.5)}%`,
+        '--len': `${rand(12, 30).toFixed(1)}vh`,
+        '--sw': `${rand(7, 14).toFixed(1)}deg`,
+        animationDelay: `${(i * 0.12).toFixed(2)}s`,
+      },
+    );
+    remove(el, 4400);
+  });
+  return 4700;
+}
+
+/** Elves peek in from both sides and wink. */
+export function elves(box) {
+  const elf = (hat) => `<svg viewBox="0 0 140 175">
+    <path d="M30 72 Q38 12 112 4 Q88 34 112 72 Z" fill="${hat}"/><circle class="bell" cx="113" cy="7" r="9" fill="${GOLD}"/>
+    <path d="M24 98 L0 76 L30 116 Z M116 98 L140 76 L110 116 Z" fill="${SKIN}"/>
+    <ellipse cx="70" cy="106" rx="44" ry="40" fill="${SKIN}"/>
+    <rect x="20" y="62" width="100" height="16" rx="8" fill="${RED}"/>
+    <path d="M26 70 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6" stroke="#fff" stroke-width="2.5" fill="none"/>
+    <ellipse cx="54" cy="102" rx="5" ry="7" fill="#222"/>
+    <g class="wink"><ellipse cx="86" cy="102" rx="5" ry="7" fill="#222"/></g>
+    <circle cx="40" cy="120" r="8" fill="#ff8a8a" opacity=".5"/><circle cx="100" cy="120" r="8" fill="#ff8a8a" opacity=".5"/>
+    <circle cx="70" cy="114" r="5" fill="#f0a07c"/>
+    <path d="M52 126 Q70 144 88 126" stroke="#a0432a" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M28 146 L48 158 L70 146 L92 158 L112 146 L112 175 H28 Z" fill="${GREEN}"/>
+  </svg>`;
+  const a = spawn(box, 'elf left', elf(GREEN), { top: `${rand(22, 45).toFixed(0)}%` });
+  const b = spawn(box, 'elf right', elf(RED), { top: `${rand(30, 52).toFixed(0)}%`, animationDelay: '0.45s' });
+  remove(a, 3900);
+  remove(b, 4400);
+  return 4600;
+}
+
+/** Snowballs fly in and splat against the screen. */
+export function snowballs(box) {
+  const splat = `<svg viewBox="0 0 100 100"><path d="M50 12 C62 10 64 24 74 22 C86 20 90 34 84 42 C94 50 90 64 78 64 C80 76 68 84 58 76 C52 88 38 86 36 76 C24 82 12 72 18 62 C6 56 8 40 20 38 C16 26 30 18 38 24 C40 14 46 12 50 12 Z" fill="#fbfdff"/>
+    <ellipse cx="50" cy="50" rx="20" ry="16" fill="#e3edf6"/><circle cx="92" cy="20" r="4" fill="#fbfdff"/><circle cx="8" cy="84" r="5" fill="#fbfdff"/><circle cx="88" cy="88" r="3" fill="#fbfdff"/><circle cx="14" cy="14" r="3" fill="#fbfdff"/></svg>`;
+  const spots = [
+    [rand(4, 20), rand(15, 40)],
+    [rand(78, 92), rand(12, 35)],
+    [rand(6, 22), rand(50, 70)],
+    [rand(76, 90), rand(50, 68)],
+    [rand(30, 68), rand(8, 22)],
+  ];
+  spots.forEach(([x, y], i) => {
+    const fromLeft = x < 50;
+    const el = spawn(box, 'snowball', `<i class="ball"></i><div class="splat">${splat}</div>`, {
+      left: `${x}%`,
+      top: `${y}%`,
+      '--dx': `${fromLeft ? -40 : 40}vw`,
+      '--dy': `${rand(30, 60).toFixed(0)}vh`,
+      '--rot': `${rand(0, 360).toFixed(0)}deg`,
+      '--delay': `${(i * 0.38).toFixed(2)}s`,
+    });
+    remove(el, 4300 + i * 380);
+  });
+  return 5400;
+}
+
+/** A little plane flies past towing a "Mele Kalikimaka!" banner. */
+export function banner(box) {
+  const el = spawn(
+    box,
+    'tow',
+    `<svg class="plane" viewBox="0 0 124 64">
+      <ellipse class="prop" cx="8" cy="32" rx="2.5" ry="17" fill="#555"/>
+      <circle cx="13" cy="32" r="5.5" fill="${GOLD}"/>
+      <path d="M14 32 Q20 20 40 20 L100 24 Q112 26 112 32 Q112 38 100 40 L40 44 Q20 44 14 32 Z" fill="${RED}"/>
+      <path d="M96 24 L112 4 H119 L111 28 Z" fill="${RED}"/>
+      <rect x="34" y="12" width="46" height="5" rx="2.5" fill="#9e1b1b"/><path d="M42 17 V28 M72 17 V28" stroke="#9e1b1b" stroke-width="2"/>
+      <ellipse cx="56" cy="36" rx="22" ry="6" fill="#9e1b1b"/>
+      <circle cx="58" cy="17" r="7" fill="${SKIN}"/><path d="M51 15 Q55 2 68 6 Q72 10 74 16 Q66 12 64 15 Z" fill="${RED}"/><path d="M50 15 H66" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+      <path d="M52 20 Q58 30 64 20" fill="#fff"/>
+      <path d="M44 44 V52 M80 42 V52" stroke="#333" stroke-width="2"/><circle cx="44" cy="54" r="5" fill="#222"/><circle cx="80" cy="54" r="5" fill="#222"/>
+    </svg><i class="rope"></i><div class="flag">🌺 Mele Kalikimaka! 🎄</div>`,
+  );
+  const w = el.offsetWidth;
+  el.style.setProperty('--dist', `${box.clientWidth + w + 40}px`);
+  remove(el, 5900);
+  return 6000;
+}
+
+/** Fireworks of gold, red and green stars. */
+export function fireworks(box) {
+  const colors = [GOLD, '#ff4d4d', '#3bff7a', '#ffffff', '#4fa3ff'];
+  const bursts = [
+    [rand(10, 28), rand(14, 34)],
+    [rand(72, 90), rand(12, 30)],
+    [rand(40, 60), rand(10, 22)],
+  ];
+  bursts.forEach(([x, y], i) => {
+    const delay = i * 0.6;
+    const rocket = spawn(box, 'rocket', '', { left: `${x}%`, '--y': `${y}%`, animationDelay: `${delay}s` });
+    remove(rocket, (delay + 0.8) * 1000);
+    const burst = spawn(box, 'burst', '', { left: `${x}%`, top: `${y}%` });
+    const color = colors[i % colors.length];
+    let html = '';
+    for (let k = 0; k < 26; k++) {
+      html += `<i style="--a:${((360 / 26) * k + rand(-5, 5)).toFixed(0)}deg;--d:${rand(13, 24).toFixed(1)}vh;color:${
+        k % 3 ? color : pick(colors)
+      };animation-delay:${(delay + 0.7).toFixed(2)}s">${STAR_SVG}</i>`;
+    }
+    burst.innerHTML = html;
+    remove(burst, (delay + 2.6) * 1000);
+  });
+  return 4300;
+}
+
+export const EFFECTS = {
+  sleigh,
+  reindeer,
+  presents,
+  forest,
+  surfSanta,
+  train,
+  snowman,
+  gingerbread,
+  penguins,
+  ornaments,
+  elves,
+  snowballs,
+  banner,
+  fireworks,
+};
 
 /** Shuffled bag so every effect comes round regularly without repeating back-to-back. */
 function bag(items) {
@@ -369,7 +682,7 @@ function bag(items) {
 }
 
 export const nextEffect = bag(Object.keys(EFFECTS));
-export const TRANSITIONS = ['star', 'circle', 'unwrap', 'wipe', 'zoom', 'fade'];
+export const TRANSITIONS = ['star', 'circle', 'unwrap', 'wipe', 'zoom', 'fade', 'stripes', 'diamond'];
 export const nextTransition = bag(TRANSITIONS);
 
 /** Star-shaped reveal keyframes (clip-path polygons need matching point counts, so build them here). */
