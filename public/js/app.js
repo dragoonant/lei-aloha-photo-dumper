@@ -1,6 +1,7 @@
 import { api, identity, photoUrl, UploadQueue } from './api.js';
 import { Camera } from './camera.js';
 import { applyFilmLook, drawSource, encode, loadImageFile } from './imaging.js';
+import { hangLights, startSnow } from './xmas.js';
 
 // ---------- tiny utilities ----------
 
@@ -37,6 +38,33 @@ const icon = (name, cls = '') =>
   `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name]}</svg>`;
 
 const LOGO = '<img class="brand-logo" src="/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" width="206" height="115" />';
+const LEI = '<img class="lei-logo" src="/img/lei-aloha.svg" alt="Lei Aloha Photo Game" width="240" height="240" />';
+const LIGHTS = '<div class="lights-wrap" aria-hidden="true"><svg class="lights" viewBox="0 0 1000 60" preserveAspectRatio="none"></svg></div>';
+
+/** Big logo lockup: the Lei Aloha wreath, the name, and the OES logo. */
+const brandHero = (small = false) => `
+  <header class="brand-hero ${small ? 'small' : ''}">
+    ${LEI}
+    <p class="wordmark"><span class="script">Lei Aloha</span><span>Photo Game</span></p>
+    <div class="presented"><span>presented by</span>${LOGO}</div>
+  </header>`;
+
+// Christmas trimmings for the non-camera pages: falling snow and a string of lights.
+const darkMode = matchMedia('(prefers-color-scheme: dark)');
+const snowCanvas = document.createElement('canvas');
+snowCanvas.className = 'phone-snow';
+snowCanvas.setAttribute('aria-hidden', 'true');
+document.body.prepend(snowCanvas);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const snow = reduceMotion
+  ? null
+  : startSnow(snowCanvas, { density: 9000, size: 0.9, color: () => (darkMode.matches ? '#ffffff' : '#9fb9cc') });
+function festive(on) {
+  if (on) snow?.start();
+  else snow?.stop();
+  const svg = $('.lights-wrap .lights');
+  if (on && svg) hangLights(svg, { segs: Math.max(3, Math.round(svg.clientWidth / 110)) });
+}
 
 let toastTimer;
 function toast(msg, kind = '') {
@@ -154,7 +182,9 @@ function renderHome() {
   const mine = identity.events();
   app.innerHTML = `
   <main class="page home">
-    <header class="brand">${LOGO}<span>Lei Aloha<br>Photo Game</span></header>
+    ${LIGHTS}
+    ${brandHero()}
+    <hr class="candy" />
     <section class="hero">
       <p class="eyebrow">🎄 Mele Kalikimaka! 🎁</p>
       <h1>One shared camera<br>for the whole party.</h1>
@@ -185,6 +215,7 @@ function renderHome() {
       <div><span class="step">3</span><h3>Draw</h3><p>Photos stream to the TV live. When a round closes, tap Draw and the winner is revealed on screen.</p></div>
     </section>
   </main>`;
+  festive(true);
 
   $('.join-code').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -203,7 +234,7 @@ function renderCreate() {
     <header class="topbar plain"><a href="/" data-link class="icon-btn" aria-label="Back">${icon('left')}</a><h1>New event</h1><span></span></header>
     <form id="create-form" class="card form" autocomplete="off">
       <label class="field"><span>Event name</span>
-        <input name="name" required maxlength="80" placeholder="Leilani's Aloha Party" /></label>
+        <input name="name" required maxlength="80" placeholder="OES Christmas Party" /></label>
       <label class="field"><span>Your name</span>
         <input name="host" required maxlength="40" placeholder="So guests know who took what" /></label>
 
@@ -225,6 +256,7 @@ function renderCreate() {
       <button class="btn primary big" type="submit">Create event</button>
     </form>
   </main>`;
+  festive(true);
 
   const form = $('#create-form');
   form.addEventListener('submit', async (e) => {
@@ -317,7 +349,8 @@ const pct = (x) => (x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : `${Math.round(x * 1
 function renderJoin(event) {
   app.innerHTML = `
   <main class="page join">
-    <header class="brand small">${LOGO}<span>Lei Aloha Photo Game</span></header>
+    ${LIGHTS}
+    ${brandHero(true)}
     <section class="card join-card">
       <p class="eyebrow">You’re invited to shoot</p>
       <h1>${esc(event.name)}</h1>
@@ -335,6 +368,7 @@ function renderJoin(event) {
         }No app or account needed.</p>
     </section>
   </main>`;
+  festive(true);
   $('form', app).addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('button', e.target);
@@ -397,7 +431,7 @@ function renderEventMain(initialEvent) {
   <div class="event-shell">
     <header class="topbar">
       <a href="/" data-link class="icon-btn" aria-label="Home">${icon('left')}</a>
-      ${LOGO}
+      ${LEI}
       <div class="title"><h1>${esc(state.event.name)}</h1><p class="sub"></p></div>
       <div class="actions">
         <button class="icon-btn" data-act="share" aria-label="Invite guests">${icon('share')}</button>
@@ -412,6 +446,7 @@ function renderEventMain(initialEvent) {
     </nav>
     <div class="upload-pill" hidden></div>
   </div>`;
+  festive(false);
 
   const body = $('.tab-body', app);
   const sub = $('.topbar .sub', app);
@@ -1067,10 +1102,11 @@ function renderEventMain(initialEvent) {
   function celebrate(round) {
     navigator.vibrate?.([80, 60, 80, 60, 200]);
     openModal(
-      `<div class="win-modal"><div class="burst">🏆</div>
+      `<div class="win-modal">${LEI}<div class="burst">🎁</div>
         <p class="eyebrow">Round ${round} winner</p>
         <h2>You won!</h2>
-        <p>Find the host to claim your prize. 🎁</p></div>`,
+        <p class="script-line">Mele Kalikimaka!</p>
+        <p>Find the host to claim your prize. 🎄</p></div>`,
       { className: 'small' },
     );
   }
@@ -1200,15 +1236,16 @@ function printCard(event, link) {
   <style>
     @page { margin: 0.5in; }
     body { font-family: Georgia, 'Times New Roman', serif; color: #2b1d14; text-align: center; margin: 0; }
-    .card { border: 2px dashed #e0573f; border-radius: 24px; padding: 40px 32px; max-width: 480px; margin: 24px auto; }
+    .card { border: 3px dashed #c8302c; outline: 3px dashed #1f7a46; outline-offset: 6px; border-radius: 24px; padding: 40px 32px; max-width: 480px; margin: 24px auto; }
     h1 { font-size: 34px; margin: 0 0 6px; }
     p { font-family: system-ui, sans-serif; font-size: 16px; margin: 6px 0; }
     img { width: 260px; height: 260px; margin: 20px auto; display: block; }
-    img.logo { width: 180px; height: auto; margin: 0 auto 12px; }
-    .big { font-size: 22px; font-weight: 700; color: #e0573f; font-family: system-ui, sans-serif; }
+    img.logo { width: 150px; height: auto; margin: 4px auto 0; }
+    img.lei { width: 130px; height: 130px; margin: 0 auto 8px; }
+    .big { font-size: 22px; font-weight: 700; color: #c8302c; font-family: system-ui, sans-serif; }
     .small { color: #7a6656; font-size: 13px; }
   </style></head><body><div class="card">
-    <img class="logo" src="${location.origin}/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
+    <img class="lei" src="${location.origin}/img/lei-aloha.svg" alt="Lei Aloha Photo Game" />
     <p class="big">🎄 Lei Aloha Photo Game 📸</p>
     <h1>${esc(event.name)}</h1>
     <p>Scan to play — every photo is a chance to win a prize! No app needed.</p>
@@ -1216,6 +1253,8 @@ function printCard(event, link) {
     ${event.shotsPerGuest ? `<p>You get <b>${event.shotsPerGuest} shots</b>. Make them count!</p>` : ''}
     ${event.revealAt ? `<p>Photos develop ${esc(fmtWhen(event.revealAt))}.</p>` : ''}
     <p class="small">${esc(link)}</p>
+    <p class="small">presented by</p>
+    <img class="logo" src="${location.origin}/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
   </div></body></html>`);
   w.document.close();
 }

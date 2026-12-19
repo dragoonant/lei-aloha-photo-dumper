@@ -223,8 +223,19 @@ body.no-cursor * {
   text-align: center;
   background: radial-gradient(circle at 50% 40%, #173a2a, #08111c 70%);
 }
+.empty-logos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3vh;
+}
+.empty-lei {
+  width: 20vh;
+  height: 20vh;
+  animation: sway 4s ease-in-out infinite alternate;
+}
 .empty-logo {
-  height: 12vh;
+  height: 11vh;
   padding: 1vh 1.6vh;
   border-radius: 1.6vh;
   background: #fff;
@@ -271,13 +282,21 @@ body.no-cursor * {
   align-items: center;
   gap: 1.6vh;
 }
-.event .logo {
-  height: 9vh;
+.event .lei {
+  width: 12vh;
+  height: 12vh;
   flex: none;
-  padding: 0.6vh 0.9vh;
-  border-radius: 1.2vh;
-  background: #fff;
-  box-shadow: 0 0.6vh 2vh rgb(0 0 0 / 0.4);
+  margin: -1vh -0.5vh -1vh -1vh;
+  filter: drop-shadow(0 0.6vh 1.4vh rgb(0 0 0 / 0.5));
+  animation: sway 4s ease-in-out infinite alternate;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
 }
 .app-name {
   margin: 0 0 0.3vh;
@@ -451,8 +470,9 @@ body.no-cursor * {
 .strip {
   grid-area: strip;
   display: flex;
-  gap: 1vh;
-  padding: 1.4vh;
+  justify-content: space-between;
+  gap: 2vh;
+  padding: 1.4vh 2vh 1.4vh 1.4vh;
   background:
     linear-gradient(180deg, #f2f6f8 0 0.8vh, transparent 0.8vh),
     #08120d;
@@ -658,8 +678,17 @@ body.no-cursor * {
   gap: 1.6vh;
   width: min(90vw, 70vh);
 }
+.pair-logos {
+  display: flex;
+  align-items: center;
+  gap: 3vh;
+}
+.pair-lei {
+  width: 18vh;
+  height: 18vh;
+}
 .pair-logo {
-  height: 13vh;
+  height: 11vh;
   padding: 1vh 1.4vh;
   border-radius: 1.6vh;
   background: #fff;
@@ -1599,4 +1628,44 @@ body.pairing .start {
     transform: rotate(var(--a)) translateX(var(--d)) translateY(2vh) scale(0.5);
     opacity: 0;
   }
+}
+
+/* ---------- Lei Aloha logo spots ---------- */
+
+.strip .thumbs {
+  display: flex;
+  gap: 1vh;
+  min-width: 0;
+  overflow: hidden;
+}
+.strip .presented {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1.4vh;
+  color: var(--muted);
+  font-size: 1.6vh;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.strip .presented img {
+  height: 100%;
+  padding: 0.6vh 1vh;
+  border-radius: 1vh;
+  background: #fff;
+}
+.start-lei {
+  width: 22vh;
+  height: 22vh;
+  justify-self: center;
+}
+.draw-lei {
+  width: 13vh;
+  height: 13vh;
+  margin-bottom: 1vh;
+  filter: drop-shadow(0 0 3vh rgb(244 197 66 / 0.35));
+}
+.draw.done .draw-lei {
+  display: none;
 }

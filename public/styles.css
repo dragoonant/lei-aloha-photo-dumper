@@ -1,14 +1,16 @@
 :root {
-  --sand: #fbf4ea;
-  --paper: #fffdf9;
-  --ink: #2a1e16;
-  --muted: #7a6656;
-  --line: #eadfd1;
-  --hibiscus: #e0573f;
-  --hibiscus-ink: #c2412b;
-  --lagoon: #17807e;
-  --sun: #f6b83c;
-  --film: #0f0c0a;
+  /* Christmas palette: snow, berry red, evergreen, gold. */
+  --sand: #fbf7f0;
+  --paper: #ffffff;
+  --ink: #22180f;
+  --muted: #6c6457;
+  --line: #e9e0d0;
+  --hibiscus: #c8302c;
+  --hibiscus-ink: #a6221f;
+  --lagoon: #1f7a46;
+  --sun: #e3a823;
+  --film: #0a120e;
+  --xmas: 'Mountains of Christmas', 'Fraunces', Georgia, cursive;
   --shadow: 0 1px 2px rgb(60 30 10 / 0.06), 0 8px 24px rgb(60 30 10 / 0.08);
   --radius: 18px;
   --display: 'Fraunces', Georgia, 'Times New Roman', serif;
@@ -20,14 +22,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --sand: #17110e;
-    --paper: #221a15;
-    --ink: #f5ebdf;
-    --muted: #b5a391;
-    --line: #3a2e26;
-    --hibiscus: #ef6a52;
-    --hibiscus-ink: #ff8a73;
-    --lagoon: #3fb3ad;
+    --sand: #0c1812;
+    --paper: #13241b;
+    --ink: #f6f1e8;
+    --muted: #a9bba9;
+    --line: #23402f;
+    --hibiscus: #e5443c;
+    --hibiscus-ink: #ff7a70;
+    --lagoon: #3fbf7a;
+    --sun: #f4c542;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.3);
     color-scheme: dark;
   }
@@ -39,10 +42,12 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--sand);
+}
 html,
 body {
   margin: 0;
-  background: var(--sand);
   color: var(--ink);
   font: 16px/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
@@ -241,7 +246,10 @@ input {
 }
 
 .card {
-  background: var(--paper);
+  /* candy-cane stripe along the top edge */
+  background:
+    repeating-linear-gradient(-45deg, var(--hibiscus) 0 9px, #fff 9px 18px) top / 100% 5px no-repeat,
+    var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -428,16 +436,40 @@ a:focus-visible {
   margin: 2px 0 0;
   color: var(--muted);
 }
+/* step numbers are little Christmas ornaments */
 .step {
+  position: relative;
   grid-row: span 2;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
+  margin-top: 6px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-weight: 700;
-  background: color-mix(in srgb, var(--sun) 30%, transparent);
-  color: var(--ink);
+  font-weight: 800;
+  color: #fff;
+  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.45), transparent 40%), var(--hibiscus);
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.15);
+}
+.step::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 12px;
+  height: 7px;
+  margin-left: -6px;
+  border-radius: 2px;
+  background: var(--sun);
+}
+.how > div:nth-child(2) .step {
+  background-color: var(--lagoon);
+  background-image: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.45), transparent 40%);
+}
+.how > div:nth-child(3) .step {
+  background-color: var(--sun);
+  background-image: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.5), transparent 40%);
+  color: #3a2508;
 }
 
 /* ---------- forms ---------- */
@@ -1271,7 +1303,7 @@ a:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .contest-bar.live {
-  background: linear-gradient(90deg, rgb(224 87 63 / 0.35), rgb(246 184 60 / 0.2));
+  background: linear-gradient(90deg, rgb(200 48 44 / 0.45), rgb(31 122 70 / 0.4));
 }
 .cb-main b {
   font-size: 16px;
@@ -1280,7 +1312,7 @@ a:focus-visible {
   margin-left: 8px;
   font-family: 'Courier New', ui-monospace, monospace;
   font-weight: 700;
-  color: #ffb86b;
+  color: #ffd36b;
 }
 .cb-entries {
   display: flex;
@@ -1469,8 +1501,20 @@ a:focus-visible {
   font-size: 40px;
   padding: 0;
 }
+.win-modal .lei-logo {
+  width: 120px;
+  height: 120px;
+  margin: 0 auto -18px;
+  display: block;
+}
+.win-modal .script-line {
+  margin: 4px 0;
+  font: 700 30px/1.1 var(--xmas);
+  color: var(--hibiscus);
+}
 .win-modal .burst {
-  font-size: 64px;
+  font-size: 48px;
+  position: relative;
   animation: pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 @keyframes pop {
@@ -1486,4 +1530,150 @@ a:focus-visible {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- Christmas trimmings ---------- */
+
+.phone-snow {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
+}
+.page {
+  position: relative;
+}
+.lights-wrap {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7vh;
+  max-height: 64px;
+  pointer-events: none;
+  overflow: visible;
+}
+.lights-wrap .lights {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lights-wrap .lights path {
+  stroke: #2d4a37;
+}
+.bulb {
+  position: absolute;
+  width: 9px;
+  height: 15px;
+  margin: -2px 0 0 -4.5px;
+  border-radius: 50% 50% 45% 45% / 40% 40% 60% 60%;
+  background: var(--c);
+  box-shadow: 0 0 10px 2px var(--c);
+  rotate: var(--r);
+  transform-origin: 50% 0;
+  animation: twinkle 2s ease-in-out infinite alternate;
+}
+.bulb::before {
+  content: '';
+  position: absolute;
+  left: 25%;
+  top: -4px;
+  width: 50%;
+  height: 5px;
+  border-radius: 1px;
+  background: #2d4a37;
+}
+@keyframes twinkle {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.4;
+    box-shadow: 0 0 3px 0 var(--c);
+  }
+}
+
+.brand-hero {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-top: 40px;
+}
+.brand-hero .lei-logo {
+  width: 168px;
+  height: 168px;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.15));
+  animation: sway 4s ease-in-out infinite alternate;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+.wordmark {
+  display: grid;
+  margin: 4px 0 0;
+  line-height: 1;
+}
+.wordmark .script {
+  font: 700 52px/1 var(--xmas);
+  color: var(--hibiscus);
+}
+.wordmark span + span {
+  font: 700 28px/1.1 var(--display);
+  color: var(--lagoon);
+  letter-spacing: 0.02em;
+}
+.presented {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.presented .brand-logo {
+  height: 52px;
+}
+.brand-hero.small {
+  padding-top: 32px;
+  margin-bottom: 16px;
+}
+.brand-hero.small .lei-logo {
+  width: 112px;
+  height: 112px;
+}
+.brand-hero.small .wordmark .script {
+  font-size: 38px;
+}
+.brand-hero.small .wordmark span + span {
+  font-size: 21px;
+}
+.brand-hero.small .presented .brand-logo {
+  height: 40px;
+}
+
+hr.candy {
+  height: 8px;
+  margin: 24px 0 0;
+  border: 0;
+  border-radius: 999px;
+  background: repeating-linear-gradient(-45deg, var(--hibiscus) 0 10px, #fff 10px 20px);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.hero {
+  padding-top: 24px;
+}
+
+.topbar .lei-logo {
+  width: 40px;
+  height: 40px;
 }

@@ -286,14 +286,14 @@ function renderStatus() {
 // ---------- filmstrip ----------
 
 function renderStrip() {
-  const latest = state.photos.slice(-14).reverse();
+  const latest = state.photos.slice(-11).reverse();
   const html = latest
     .map(
       (p) =>
         `<div class="thumb ${p.id === state.current ? 'on' : ''}" style="background-image:url('${esc(p.thumbUrl)}')"></div>`,
     )
     .join('');
-  const strip = $('.strip');
+  const strip = $('.strip .thumbs');
   if (strip.innerHTML !== html) strip.innerHTML = html;
 }
 

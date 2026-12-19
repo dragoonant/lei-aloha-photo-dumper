@@ -4,8 +4,8 @@
   "description": "Snap photos at the party, see them on the big screen, win prizes.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FBF4EA",
-  "theme_color": "#E0573F",
+  "background_color": "#FBF7F0",
+  "theme_color": "#C8302C",
   "icons": [
     {
       "src": "/img/icon-192.png",

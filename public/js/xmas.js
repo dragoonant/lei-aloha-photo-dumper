@@ -169,9 +169,10 @@ const STAR_SVG = `<svg viewBox="0 0 20 20"><polygon points="${starPoints(10, 10,
 // ---------- permanent decorations ----------
 
 /** String of twinkling Christmas lights along the top of the stage. */
-export function hangLights(svg) {
+export function hangLights(svg, { segs = 9 } = {}) {
   const holder = svg.parentElement;
-  const SEGS = 9;
+  holder.querySelectorAll('.bulb').forEach((b) => b.remove());
+  const SEGS = segs;
   const SAG = 34;
   let d = '';
   const bulbs = [];
@@ -210,8 +211,9 @@ export function plantTrees(el, count, { minH = 60, maxH = 100 } = {}) {
 
 // ---------- falling snow ----------
 
-export function startSnow(canvas) {
+export function startSnow(canvas, { density = 11000, size = 1, color = '#fff' } = {}) {
   const ctx = canvas.getContext('2d');
+  let running = true;
   let w = 0;
   let h = 0;
   let flakes = [];
@@ -219,7 +221,7 @@ export function startSnow(canvas) {
   function resize() {
     w = canvas.width = Math.round(innerWidth * dpr);
     h = canvas.height = Math.round(innerHeight * dpr);
-    const n = Math.round((innerWidth * innerHeight) / 11000);
+    const n = Math.round((innerWidth * innerHeight) / density);
     flakes = Array.from({ length: n }, () => newFlake(true));
   }
   function newFlake(anywhere) {
@@ -227,7 +229,7 @@ export function startSnow(canvas) {
     return {
       x: Math.random() * w,
       y: anywhere ? Math.random() * h : -10 * dpr,
-      r: (0.8 + z * 2.8) * dpr,
+      r: (0.8 + z * 2.8) * dpr * size,
       vy: (0.35 + z * 1.1) * dpr,
       drift: Math.random() * Math.PI * 2,
       sway: (0.3 + Math.random() * 0.8) * dpr,
@@ -236,10 +238,11 @@ export function startSnow(canvas) {
   }
   let last = performance.now();
   function frame(t) {
+    if (!running) return;
     const dt = Math.min(3, (t - last) / 16.7);
     last = t;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = typeof color === 'function' ? color() : color;
     for (const f of flakes) {
       f.drift += 0.012 * dt;
       f.y += f.vy * dt;
@@ -255,6 +258,18 @@ export function startSnow(canvas) {
   addEventListener('resize', resize);
   resize();
   requestAnimationFrame(frame);
+  return {
+    stop() {
+      running = false;
+      ctx.clearRect(0, 0, w, h);
+    },
+    start() {
+      if (running) return;
+      running = true;
+      last = performance.now();
+      requestAnimationFrame(frame);
+    },
+  };
 }
 
 // ---------- transition effects ----------

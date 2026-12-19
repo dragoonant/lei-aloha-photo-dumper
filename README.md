@@ -34,6 +34,8 @@ The laptop remembers the pairing across reloads.
 
 **Keys:** **F** toggles full screen, **→** skips to the next photo, **M** mutes or unmutes the sound, **T** plays a quick drumroll test, **E** plays the next Christmas effect, and **Shift+D** disconnects the screen. The screen stays awake, the cursor hides itself, and the app reconnects on its own if the Wi-Fi drops.
 
+**Logos:** the Lei Aloha Photo Game logo (`public/img/lei-aloha.svg`, a flower lei wreath around a camera in a Santa hat) appears on every screen and is the app icon. The Order of the Eastern Star, Hawaii logo appears as "presented by" on the home and join pages, the TV, and the printed table card.
+
 **Christmas theme:** snow falls over the whole screen, lights hang along the top and trees stand in the corners. Each photo change uses one of 8 reveals (star, circle, gift-wrap, curtain, zoom, fade, candy-cane stripes or diamond) together with one of 14 effects, shuffled so each comes round regularly:
 
 - Santa's sleigh flying across
@@ -105,7 +107,7 @@ public/            static, no build step
 public/tv.html     TV app at /tv (+ tv.css, js/tv.js)
   js/xmas.js       Christmas decorations, snow and transition effects (inline SVG)
   js/sfx.js        synthesized drumroll, crash, ta-da and sleigh bells (Web Audio)
-  img/             logo and app icons
+  img/             Lei Aloha logo (SVG), OES logo and app icons
 server.js          Express API + SPA
 contest.js         prize-round rules: round timing, entry caps, weighted draw
 db.js              SQLite schema + queries
