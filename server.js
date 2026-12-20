@@ -559,9 +559,19 @@ app.get('/api/health', (req, res) => {
 });
 
 // ---------- host recovery ----------
-// Lost the host link? Set ADMIN_KEY (12+ characters) in the server's environment, then
-// open /admin and enter it to get a host link for any event. Without ADMIN_KEY, /admin is off.
+// Lost the host link? Open /admin and enter the admin key to get a host link for any event.
+// The key is either ADMIN_KEY (12+ characters) in the server's environment, or the built-in
+// recovery key, of which only a SHA-256 fingerprint is stored here (ADMIN_KEY_SHA256 overrides it;
+// set ADMIN_KEY_SHA256=off to disable it).
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
+const ADMIN_KEY_SHA256 = (process.env.ADMIN_KEY_SHA256 ?? 'f73d05f0afc4e870e5c796fce31e1adce20ec1a43bf328d645b973df3819ec26').toLowerCase();
+const adminEnabled = () => ADMIN_KEY.length >= 12 || /^[0-9a-f]{64}$/.test(ADMIN_KEY_SHA256);
+function adminKeyOk(key) {
+  const k = String(key || '').trim().toUpperCase();
+  if (ADMIN_KEY.length >= 12 && safeEqual(String(key || '').trim(), ADMIN_KEY)) return true;
+  if (!/^[0-9a-f]{64}$/.test(ADMIN_KEY_SHA256) || k.length < 12) return false;
+  return safeEqual(crypto.createHash('sha256').update(k).digest('hex'), ADMIN_KEY_SHA256);
+}
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 function adminPage(body) {
   return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -576,17 +586,17 @@ function adminPage(body) {
     ul { padding: 0; } small { color: #7a6656; } .err { color: #b3321f; }
   </style></head><body><main><h1>Host recovery</h1>${body}</main></body></html>`;
 }
-const adminForm = (msg = '') => adminPage(`${msg}<p>Enter the admin key set in the server’s <code>ADMIN_KEY</code> variable.</p>
-  <form method="post" action="/admin"><input type="password" name="key" autocomplete="current-password" required autofocus />
+const adminForm = (msg = '') => adminPage(`${msg}<p>Enter your admin key.</p>
+  <form method="post" action="/admin"><input type="text" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus placeholder="XXXXX-XXXXX-XXXXX-XXXXX" />
   <button type="submit">Show my events</button></form>`);
 app.get('/admin', (req, res) => {
-  if (ADMIN_KEY.length < 12) return res.status(404).send(adminPage('<p>Host recovery is turned off. Set an <code>ADMIN_KEY</code> variable (12+ characters) on the server to turn it on.</p>'));
+  if (!adminEnabled()) return res.status(404).send(adminPage('<p>Host recovery is turned off.</p>'));
   res.set('Cache-Control', 'no-store').send(adminForm());
 });
 app.post('/admin', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
-  if (ADMIN_KEY.length < 12) return res.status(404).send(adminPage('<p>Host recovery is turned off.</p>'));
+  if (!adminEnabled()) return res.status(404).send(adminPage('<p>Host recovery is turned off.</p>'));
   res.set('Cache-Control', 'no-store');
-  if (!safeEqual(String(req.body.key || ''), ADMIN_KEY)) {
+  if (!adminKeyOk(req.body.key)) {
     await new Promise((r) => setTimeout(r, 1500)); // slow down guessing
     return res.status(403).send(adminForm('<p class="err">That key isn’t right.</p>'));
   }

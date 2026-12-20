@@ -9,6 +9,7 @@ const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photodump-test-'));
 process.env.DATA_DIR = tmp;
 process.env.ADMIN_KEY = 'test-admin-key-0123456789';
+process.env.ADMIN_KEY_SHA256 = require('node:crypto').createHash('sha256').update('TEST-RECOVERY-KEY').digest('hex');
 
 const db = require('../db');
 const { app } = require('../server');
@@ -463,6 +464,9 @@ test('host recovery: /admin needs ADMIN_KEY and gives host links', async () => {
   const ok = await fetch(`${base}/admin`, { method: 'POST', body: new URLSearchParams({ key: process.env.ADMIN_KEY }) });
   assert.equal(ok.status, 200);
   const html = await ok.text();
+  // The built-in recovery key works too (its hash is set for the test run), case-insensitively.
+  const viaHash = await fetch(`${base}/admin`, { method: 'POST', body: new URLSearchParams({ key: 'test-recovery-key' }) });
+  assert.equal(viaHash.status, 200);
   const token = db.getEvent(id).host_token;
   assert.ok(html.includes(`/e/${id}#host=${token}`));
 });
