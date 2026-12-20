@@ -29,7 +29,6 @@ const POLL_MS = 2500;
 const DWELL_NEW_MS = 6000; // a fresh upload stays up this long
 const DWELL_FAST_MS = 3500; // ...or this long when a burst of uploads is queued
 const DWELL_RANDOM_MS = 7000; // replaying older photos
-const DRAW_SPIN_MS = 6500;
 const DRAW_HOLD_MS = 22000;
 
 const state = {
@@ -220,8 +219,9 @@ function renderSide() {
   const e = state.event;
   const c = e.contest;
   $('.event-name').textContent = e.name;
-  $('.code').textContent = e.id;
-  $('.host').textContent = location.host;
+  // The address guests type: the host's short link if they set one, else host/CODE.
+  const addr = e.shortUrl ? e.shortUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '') : `${location.host}/${e.id}`;
+  document.querySelectorAll('.addr').forEach((el) => (el.textContent = addr));
   const qr = `/api/events/${e.id}/qr.svg`;
   if (!$('.qr').src.endsWith(qr)) {
     $('.qr').src = qr;
@@ -232,7 +232,7 @@ function renderSide() {
   // Rounds that closed but haven't been drawn yet.
   const entrants = e.entrants || {};
   const waiting = (c.rounds || []).filter(
-    (r) => now() >= r.endsAt && !r.winner && (entrants[r.round] || []).length,
+    (r) => r.endsAt != null && now() >= r.endsAt && !r.winner && (entrants[r.round] || []).length,
   );
   const pending = $('.pending');
   pending.hidden = !waiting.length;
@@ -250,7 +250,13 @@ function renderSide() {
 function liveRound(c) {
   if (!c.startedAt) return null;
   const t = now();
-  return (c.rounds || []).find((r) => t >= r.startsAt && t < r.endsAt) || null;
+  return (c.rounds || []).find((r) => r.startsAt != null && t >= r.startsAt && t < r.endsAt) || null;
+}
+
+/** The next round that hasn't opened yet, or null when every round has run. */
+function nextRound(c) {
+  const t = now();
+  return (c.rounds || []).find((r) => r.startsAt == null || t < r.startsAt) || null;
 }
 
 function renderStatus() {
@@ -274,6 +280,11 @@ function renderStatus() {
     html = `<p class="kicker">Prize rounds</p>
       <p class="big">Starting soon</p>
       <p class="rule">${c.roundCount} rounds · every photo = a chance to win (max ${c.maxEntries} per person per round)</p>`;
+  } else if (nextRound(c)) {
+    const n = nextRound(c);
+    html = `<p class="kicker">Prize rounds</p>
+      <p class="big">Round ${n.round} starts soon</p>
+      <p class="rule">Keep shooting — every photo in round ${n.round} is a chance to win (max ${c.maxEntries} per person)</p>`;
   } else {
     html = `<p class="kicker">Prize rounds</p>
       <p class="big">That’s a wrap!</p>
@@ -306,6 +317,57 @@ function playDraw(round) {
   if (!state.drawing) runNextDraw();
 }
 
+/** Everyone who has played (had an entry in any round), plus this round's entrants. */
+function drawNames(round) {
+  const entrants = state.event.entrants || {};
+  const seen = new Set();
+  const out = [];
+  const add = (n) => {
+    const key = (n || '').trim().toLowerCase();
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      out.push(n);
+    }
+  };
+  (entrants[round.round] || []).forEach((x) => add(x.name));
+  Object.values(entrants).forEach((list) => list.forEach((x) => add(x.name)));
+  return out;
+}
+
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * The reel of names the slot shows, and how long each stays up.
+ * Every player appears at least once (in random order), the winner lands last,
+ * and the spin slows over the final names. Bigger parties spin a little longer.
+ */
+function spinPlan(players, winner) {
+  const others = players.filter((n) => n.toLowerCase() !== winner.toLowerCase());
+  const pool = others.length ? others : ['…'];
+  const MIN_TICKS = 32;
+  let names = shuffle(pool);
+  while (names.length < MIN_TICKS) {
+    let more = shuffle(pool);
+    if (more[0] === names[names.length - 1] && more.length > 1) more.push(more.shift());
+    names = names.concat(more);
+  }
+  names.push(winner);
+  const TAIL = [120, 160, 210, 270, 340, 430, 540, 680];
+  const tail = TAIL.slice(-Math.min(TAIL.length, names.length));
+  const body = names.length - tail.length;
+  // ~60ms a name, between 4.5s and 11s for the fast part (never quicker than 30ms a name).
+  const each = body ? Math.max(30, Math.min(11000, Math.max(4500, body * 60)) / body) : 0;
+  const delays = names.map((_, k) => (k < body ? each : tail[k - body]));
+  return { names, delays };
+}
+
 async function runNextDraw() {
   const round = drawQueue.shift();
   if (!round) {
@@ -317,10 +379,8 @@ async function runNextDraw() {
 
   const w = round.winner;
   const overlay = $('.draw');
-  const names = ((state.event.entrants || {})[round.round] || []).map((x) => x.name);
-  if (!names.includes(w.name)) names.push(w.name);
-  // Repeat the pool so the spinner has plenty to cycle through.
-  const pool = names.length > 1 ? names : [w.name, '…', w.name];
+  const { names: reel, delays } = spinPlan(drawNames(round), w.name);
+  const spinMs = delays.reduce((a, b) => a + b, 0);
 
   $('.draw-kicker').textContent = `🎁 Round ${round.round} prize drawing 🎁`;
   $('.draw-result').hidden = true;
@@ -329,23 +389,22 @@ async function runNextDraw() {
   overlay.hidden = false;
   requestAnimationFrame(() => overlay.classList.add('show'));
 
-  // Slot-machine spin that decelerates onto the winner.
+  // Slot-machine spin through every player, slowing down onto the winner.
   const slot = $('.slot-name');
-  sfx.drumroll(DRAW_SPIN_MS);
-  const start = performance.now();
-  let i = Math.floor(Math.random() * pool.length);
+  sfx.drumroll(spinMs);
+  // Ticks are timed from the start (not chained), so the reel stays in step with the drumroll.
   await new Promise((resolve) => {
+    const start = performance.now();
+    let k = 0;
+    let due = 0;
     const step = () => {
-      const t = (performance.now() - start) / DRAW_SPIN_MS;
-      if (t >= 1) return resolve();
-      i = (i + 1) % pool.length;
-      if (pool[i] === w.name && pool.length > 1 && t < 0.97) i = (i + 1) % pool.length;
-      slot.textContent = pool[i];
+      if (k >= reel.length) return resolve();
+      slot.textContent = reel[k];
       slot.classList.remove('tick');
       void slot.offsetWidth;
       slot.classList.add('tick');
-      // 50ms → ~600ms between names
-      setTimeout(step, 50 + 550 * t ** 3);
+      due += delays[k++];
+      setTimeout(step, Math.max(0, start + due - performance.now()));
     };
     step();
   });

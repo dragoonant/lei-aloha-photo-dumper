@@ -24,6 +24,10 @@ const MIGRATIONS = {
     max_entries: 'INTEGER NOT NULL DEFAULT 5',
     contest_started_at: 'INTEGER',
     tv_code: 'TEXT', // private pairing code for the TV app
+    round_starts: 'TEXT', // JSON array of round start times (ms)
+    auto_advance: 'INTEGER NOT NULL DEFAULT 0', // start the next round automatically
+    auto_since: 'INTEGER', // when automatic mode was switched on
+    short_url: 'TEXT', // e.g. bit.ly link shown on the TV
   },
   guests: { is_host: 'INTEGER NOT NULL DEFAULT 0' },
   photos: {
@@ -104,9 +108,9 @@ function init(file) {
     getEvent: db.prepare('SELECT * FROM events WHERE id = ?'),
     insertEvent: db.prepare(`
       INSERT INTO events (id, name, host_token, reveal_at, shots_per_guest, allow_library, film_look,
-                          round_minutes, round_count, max_entries, tv_code, created_at)
+                          round_minutes, round_count, max_entries, tv_code, auto_advance, auto_since, created_at)
       VALUES (:id, :name, :host_token, :reveal_at, :shots_per_guest, :allow_library, :film_look,
-              :round_minutes, :round_count, :max_entries, :tv_code, :created_at)`),
+              :round_minutes, :round_count, :max_entries, :tv_code, :auto_advance, :auto_since, :created_at)`),
     getEventByTvCode: db.prepare('SELECT * FROM events WHERE tv_code = ?'),
     deleteEvent: db.prepare('DELETE FROM events WHERE id = ?'),
     countGuests: db.prepare('SELECT COUNT(*) AS n FROM guests WHERE event_id = ?'),
@@ -159,6 +163,10 @@ const EVENT_FIELDS = [
   'max_entries',
   'contest_started_at',
   'tv_code',
+  'round_starts',
+  'auto_advance',
+  'auto_since',
+  'short_url',
 ];
 
 function tx(fn) {
@@ -180,7 +188,16 @@ module.exports = {
   getEvent: (id) => q.getEvent.get(id),
   getEventByTvCode: (code) => q.getEventByTvCode.get(code),
   createEvent(e) {
-    q.insertEvent.run({ round_minutes: 15, round_count: 4, max_entries: 5, tv_code: null, ...e, created_at: Date.now() });
+    q.insertEvent.run({
+      round_minutes: 15,
+      round_count: 4,
+      max_entries: 5,
+      tv_code: null,
+      auto_advance: 0,
+      auto_since: null,
+      ...e,
+      created_at: Date.now(),
+    });
     return q.getEvent.get(e.id);
   },
   updateEvent(id, patch) {
@@ -220,7 +237,7 @@ module.exports = {
     tx(() => {
       q.clearDraws.run(eventId);
       q.clearPhotoRounds.run(eventId);
-      db.prepare('UPDATE events SET contest_started_at = NULL WHERE id = ?').run(eventId);
+      db.prepare('UPDATE events SET contest_started_at = NULL, round_starts = NULL WHERE id = ?').run(eventId);
     });
   },
 

@@ -427,10 +427,17 @@ body.no-cursor * {
 .join-code b {
   color: var(--ink);
 }
-.join-code .code {
-  font-family: ui-monospace, 'Courier New', monospace;
-  letter-spacing: 0.1em;
-  font-size: 2.4vh;
+.join-code .addr {
+  display: block;
+  margin-top: 0.4vh;
+  font-size: 2.6vh;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+.empty-hint .addr {
+  color: var(--ink);
+  white-space: nowrap;
 }
 
 .winners {

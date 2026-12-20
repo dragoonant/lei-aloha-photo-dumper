@@ -93,6 +93,7 @@ function publicEvent(event, extra = {}) {
     shotsPerGuest: event.shots_per_guest,
     allowLibrary: !!event.allow_library,
     filmLook: !!event.film_look,
+    shortUrl: event.short_url || null,
     createdAt: event.created_at,
     photoCount: db.countPhotos(event.id),
     guestCount: db.countGuests(event.id),
@@ -152,7 +153,7 @@ const requireGuest = (req, res, next) => (req.guest ? next() : bad(res, 401, 'Jo
 function entrantsByRound(event, state) {
   const out = {};
   for (const r of state.rounds) {
-    if (r.status === 'upcoming') continue;
+    if (r.status === 'upcoming' || r.status === 'waiting') continue;
     out[r.round] = db.roundEntrants(event.id, r.round).map((e) => ({
       guestId: e.guest_id,
       name: e.name,
@@ -186,6 +187,8 @@ app.post('/api/events', (req, res) => {
     round_count: clampInt(req.body.roundCount, 1, 50, 4),
     max_entries: clampInt(req.body.maxEntries, 1, 100, 5),
     tv_code: newTvCode(),
+    auto_advance: req.body.autoAdvance ? 1 : 0,
+    auto_since: req.body.autoAdvance ? Date.now() : null,
   });
   res.status(201).json({ ...publicEvent(event), hostToken: event.host_token, tvCode: event.tv_code });
 });
@@ -231,26 +234,38 @@ app.patch('/api/events/:eventId', loadEvent, requireHost, (req, res) => {
   if ('allowLibrary' in b) patch.allow_library = b.allowLibrary ? 1 : 0;
   if ('filmLook' in b) patch.film_look = b.filmLook ? 1 : 0;
   if ('maxEntries' in b) patch.max_entries = clampInt(b.maxEntries, 1, 100, event.max_entries);
+  if ('shortUrl' in b) {
+    const u = cleanName(String(b.shortUrl ?? ''), 200);
+    if (u && /\s/.test(u)) return bad(res, 400, 'The short link can’t contain spaces');
+    patch.short_url = u || null;
+  }
+  const now = Date.now();
+  const started = contest.startedSoFar(event, now);
   if ('roundMinutes' in b) {
     const mins = clampInt(b.roundMinutes, 1, 240, event.round_minutes);
     // Photos are tagged with their round at upload, so round length is fixed once started.
-    if (event.contest_started_at && mins !== event.round_minutes) {
+    if (started.length && mins !== event.round_minutes) {
       return bad(res, 409, 'Round length can’t change after the rounds start (reset them first)');
     }
     patch.round_minutes = mins;
   }
   if ('roundCount' in b) {
-    let n = clampInt(b.roundCount, 1, 50, event.round_count);
-    const current = contest.roundAt(event, Date.now());
-    if (current && n < current) n = current; // can't end a round that's already running
-    if (event.contest_started_at && !current && Date.now() >= event.contest_started_at) {
-      // Contest already finished: adding rounds would back-date them, so only allow if none are skipped.
-      const elapsed = Math.floor((Date.now() - event.contest_started_at) / (event.round_minutes * contest.MINUTE));
-      if (n > event.round_count && elapsed > event.round_count) {
-        return bad(res, 409, 'Rounds are over — reset to start a new set');
+    // Can't remove a round that has already started.
+    const n = Math.max(clampInt(b.roundCount, 1, 50, event.round_count), started.length, 1);
+    if (n !== event.round_count && started.length) {
+      // Pin down what has started, so automatic mode only carries on from a round that's still running.
+      patch.round_starts = JSON.stringify(started);
+      if (contest.isAuto(event)) {
+        patch.auto_advance = 1;
+        patch.auto_since = now;
       }
     }
     patch.round_count = n;
+  }
+  if ('autoAdvance' in b && !!b.autoAdvance !== contest.isAuto(event)) {
+    if (started.length) patch.round_starts = JSON.stringify(started);
+    patch.auto_advance = b.autoAdvance ? 1 : 0;
+    patch.auto_since = b.autoAdvance ? now : null;
   }
   const updated = db.updateEvent(event.id, patch);
   res.json(publicEvent(updated, { isHost: true }));
@@ -276,10 +291,21 @@ app.get('/api/events/:eventId/qr.svg', loadEvent, async (req, res) => {
 
 // ---------- prize rounds ----------
 
+// Starts the next round (round 1 the first time). In automatic mode later rounds follow on their own.
 app.post('/api/events/:eventId/contest/start', loadEvent, requireHost, (req, res) => {
-  if (req.event.contest_started_at) return bad(res, 409, 'Rounds already started');
-  const event = db.updateEvent(req.event.id, { contest_started_at: Date.now() });
-  res.json(publicEvent(event, { isHost: true }));
+  const event = req.event;
+  const now = Date.now();
+  if (contest.roundAt(event, now)) return bad(res, 409, 'A round is already running');
+  const started = contest.startedSoFar(event, now);
+  if (started.length >= event.round_count) return bad(res, 409, 'All rounds are done — add a round first');
+  const starts = [...started, now];
+  const patch = { round_starts: JSON.stringify(starts), contest_started_at: starts[0] };
+  if (contest.isAuto(event)) {
+    patch.auto_advance = 1;
+    patch.auto_since = now;
+  }
+  const updated = db.updateEvent(event.id, patch);
+  res.json(publicEvent(updated, { isHost: true, startedRound: starts.length }));
 });
 
 app.post('/api/events/:eventId/contest/reset', loadEvent, requireHost, (req, res) => {
@@ -290,9 +316,10 @@ app.post('/api/events/:eventId/contest/reset', loadEvent, requireHost, (req, res
 app.post('/api/events/:eventId/rounds/:round/draw', loadEvent, requireHost, (req, res) => {
   const event = req.event;
   const round = Number(req.params.round);
-  if (!event.contest_started_at) return bad(res, 409, 'Rounds haven’t started');
   if (!Number.isInteger(round) || round < 1 || round > event.round_count) return bad(res, 404, 'No such round');
-  if (Date.now() < contest.roundBounds(event, round).endsAt) return bad(res, 409, `Round ${round} is still open`);
+  const bounds = contest.roundBounds(event, round);
+  if (!bounds) return bad(res, 409, `Round ${round} hasn’t started`);
+  if (Date.now() < bounds.endsAt) return bad(res, 409, `Round ${round} is still open`);
 
   const draws = db.listDraws(event.id);
   const existing = draws.find((d) => !d.voided && d.round === round);
@@ -535,6 +562,13 @@ app.get('/api/health', (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
 app.get(['/tv', '/tv/:code'], (req, res) => res.sendFile(path.join(__dirname, 'public', 'tv.html')));
+
+// Short join links: example.com/k7m2qx → /e/k7m2qx (easier to type from the TV).
+app.get('/:code', (req, res, next) => {
+  const code = req.params.code.toLowerCase();
+  if (!/^[a-z0-9]{6}$/.test(code) || !db.getEvent(code)) return next();
+  res.redirect(302, `/e/${code}`);
+});
 app.get(['/', '/new', '/e/:eventId', '/e/:eventId/*'], (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });

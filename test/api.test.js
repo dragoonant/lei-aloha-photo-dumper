@@ -218,6 +218,17 @@ async function contestSetup() {
   };
 }
 
+// Pretend the started rounds began `ms` earlier (e.g. so round 1 has closed).
+function rewind(id, ms) {
+  const e = db.getEvent(id);
+  const starts = JSON.parse(e.round_starts || '[]').map((t) => t - ms);
+  db.updateEvent(id, {
+    round_starts: JSON.stringify(starts),
+    contest_started_at: starts[0] ?? null,
+    auto_since: e.auto_since == null ? null : e.auto_since - ms,
+  });
+}
+
 const upload = (id, headers, extra) => call('POST', `/api/events/${id}/photos`, { headers, form: uploadForm(extra) });
 
 test('prize rounds: entries, caps, draws, redraws and host exclusion', async () => {
@@ -262,8 +273,13 @@ test('prize rounds: entries, caps, draws, redraws and host exclusion', async () 
     'round length locked after start',
   );
 
-  // Jump ahead: round 1 closed, round 2 open.
-  db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
+  // Jump ahead: round 1 closed. Rounds are manual by default, so we wait between rounds.
+  rewind(id, 16 * 60_000);
+  const between = await call('GET', `/api/events/${id}`, { headers: kai });
+  assert.equal(between.json.contest.status, 'between');
+  assert.equal(between.json.contest.currentRound, null);
+  assert.equal(between.json.contest.nextRound, 2);
+  assert.equal((await upload(id, kai)).json.round, null, 'no entries between rounds');
   assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: kai })).status, 403);
   const d1 = await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host });
   assert.equal(d1.status, 201);
@@ -282,7 +298,11 @@ test('prize rounds: entries, caps, draws, redraws and host exclusion', async () 
   const state = await call('GET', `/api/events/${id}`, { headers: d2.json.winner.name === 'Kai' ? kai : noa });
   assert.equal(state.json.contest.rounds[0].winner.name, d2.json.winner.name);
   assert.deepEqual(state.json.me.wins, [1]);
-  assert.equal(state.json.contest.currentRound, 2);
+  assert.equal(state.json.contest.currentRound, null);
+
+  const s2 = await call('POST', `/api/events/${id}/contest/start`, { headers: host });
+  assert.equal(s2.json.startedRound, 2);
+  assert.equal(s2.json.contest.currentRound, 2);
 
   // Round 2 entries go to round 2.
   const r2 = await upload(id, kai);
@@ -320,7 +340,7 @@ test('prize rounds: hide and disqualify', async () => {
   assert.equal(hostList.json.photos.find((p) => p.id === kid).hidden, true);
 
   // Nobody eligible → can't draw.
-  db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
+  rewind(id, 16 * 60_000);
   assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 409);
 });
 
@@ -328,13 +348,13 @@ test('prize rounds: reset clears winners and entries; round count can grow', asy
   const { id, tvCode, host, kai } = await contestSetup();
   await call('POST', `/api/events/${id}/contest/start`, { headers: host });
   await upload(id, kai);
-  db.updateEvent(id, { contest_started_at: Date.now() - 16 * 60_000 });
+  rewind(id, 16 * 60_000);
   assert.equal((await call('POST', `/api/events/${id}/rounds/1/draw`, { headers: host })).status, 201);
 
   const more = await call('PATCH', `/api/events/${id}`, { headers: host, body: { roundCount: 6 } });
   assert.equal(more.json.contest.roundCount, 6);
   const fewer = await call('PATCH', `/api/events/${id}`, { headers: host, body: { roundCount: 1 } });
-  assert.equal(fewer.json.contest.roundCount, 2, "can't drop below the running round");
+  assert.equal(fewer.json.contest.roundCount, 1, "can't drop below the rounds already played");
 
   const reset = await call('POST', `/api/events/${id}/contest/reset`, { headers: host });
   assert.equal(reset.json.contest.status, 'not_started');
@@ -378,4 +398,58 @@ test('TV app: private pairing code, host-only, revocable', async () => {
   assert.notEqual(fresh.json.tvCode, tvCode);
   assert.equal((await call('GET', `/api/tv/${tvCode}`)).status, 404);
   assert.equal((await call('GET', `/api/tv/${fresh.json.tvCode}`)).status, 200);
+});
+
+test('rounds: manual by default, automatic when switched on', async () => {
+  const { id, host, kai } = await contestSetup();
+  const ev = await call('GET', `/api/events/${id}`, { headers: host });
+  assert.equal(ev.json.contest.autoAdvance, false);
+
+  await call('POST', `/api/events/${id}/contest/start`, { headers: host });
+  rewind(id, 16 * 60_000);
+  assert.equal((await call('GET', `/api/events/${id}`, { headers: kai })).json.contest.status, 'between');
+
+  // Switch automatic on: the next round starts by itself when the current one ends.
+  await call('POST', `/api/events/${id}/contest/start`, { headers: host }); // round 2, now
+  const on = await call('PATCH', `/api/events/${id}`, { headers: host, body: { autoAdvance: true } });
+  assert.equal(on.json.contest.autoAdvance, true);
+  rewind(id, 16 * 60_000); // round 2 ended a minute ago → round 3 should be running
+  const auto = await call('GET', `/api/events/${id}`, { headers: kai });
+  assert.equal(auto.json.contest.currentRound, 3);
+  assert.equal((await upload(id, kai)).json.round, 3);
+
+  // Switching it off pins what's started; round 4 waits for the host.
+  await call('PATCH', `/api/events/${id}`, { headers: host, body: { autoAdvance: false } });
+  rewind(id, 16 * 60_000);
+  const off = await call('GET', `/api/events/${id}`, { headers: kai });
+  assert.equal(off.json.contest.status, 'between');
+  assert.equal(off.json.contest.nextRound, 4);
+  await call('POST', `/api/events/${id}/contest/start`, { headers: host });
+  assert.equal((await call('POST', `/api/events/${id}/contest/start`, { headers: host })).status, 409, 'round running');
+  rewind(id, 16 * 60_000);
+  const done = await call('GET', `/api/events/${id}`, { headers: kai });
+  assert.equal(done.json.contest.status, 'finished');
+  assert.equal((await call('POST', `/api/events/${id}/contest/start`, { headers: host })).status, 409, 'all rounds played');
+
+  // Created with automatic on: rounds run back-to-back.
+  const ev2 = await call('POST', '/api/events', { body: { name: 'Auto', roundMinutes: 15, roundCount: 4, autoAdvance: true } });
+  const h2 = { 'x-host-token': ev2.json.hostToken };
+  await call('POST', `/api/events/${ev2.json.id}/contest/start`, { headers: h2 });
+  rewind(ev2.json.id, 31 * 60_000);
+  assert.equal((await call('GET', `/api/events/${ev2.json.id}`, { headers: h2 })).json.contest.currentRound, 3);
+});
+
+test('short link: /CODE redirects and host can set a custom link', async () => {
+  const { id, host, kai } = await contestSetup();
+  const r = await fetch(`${base}/${id.toUpperCase()}`, { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), `/e/${id}`);
+  assert.notEqual((await fetch(`${base}/zzzzzz`, { redirect: 'manual' })).status, 302, 'unknown codes are not redirected');
+
+  assert.equal((await call('PATCH', `/api/events/${id}`, { headers: kai, body: { shortUrl: 'bit.ly/x' } })).status, 403);
+  assert.equal((await call('PATCH', `/api/events/${id}`, { headers: host, body: { shortUrl: 'bit.ly/x y' } })).status, 400);
+  const set = await call('PATCH', `/api/events/${id}`, { headers: host, body: { shortUrl: ' https://bit.ly/LeiAloha ' } });
+  assert.equal(set.json.shortUrl, 'https://bit.ly/LeiAloha');
+  const cleared = await call('PATCH', `/api/events/${id}`, { headers: host, body: { shortUrl: '' } });
+  assert.equal(cleared.json.shortUrl, null);
 });

@@ -245,8 +245,10 @@ function renderCreate() {
           <label><input type="number" name="roundMinutes" min="1" max="240" value="15" inputmode="numeric" /><span>min each</span></label>
           <label><input type="number" name="maxEntries" min="1" max="100" value="5" inputmode="numeric" /><span>max entries</span></label>
         </div>
-        <p class="hint">Every photo uploaded during a round is an entry (up to the max per person). You start the rounds and draw each winner from your phone; each prize won halves that person’s odds next time. You can change all of this later.</p>
+        <p class="hint">Every photo uploaded during a round is an entry (up to the max per person). You start each round and draw each winner from your phone; each prize won halves that person’s odds next time. You can change all of this later.</p>
       </fieldset>
+      <label class="toggle"><input type="checkbox" name="autoAdvance" />
+        <span><b>Start rounds automatically</b><small>Off: you tap Start for each round. On: each round starts the moment the last one ends.</small></span></label>
 
       <label class="toggle"><input type="checkbox" name="allowLibrary" checked />
         <span><b>Allow camera-roll uploads</b><small>Photos from a guest’s camera roll count as entries too.</small></span></label>
@@ -273,6 +275,7 @@ function renderCreate() {
         maxEntries: Number(form.maxEntries.value) || 5,
         filmLook: form.filmLook.checked,
         allowLibrary: form.allowLibrary.checked,
+        autoAdvance: form.autoAdvance.checked,
       });
       identity.setHost(event.id, event.hostToken);
       const guest = await api.join(event.id, form.host.value);
@@ -323,6 +326,7 @@ function revealLine(event) {
   const c = event.contest;
   if (c.status === 'running') return `Prize round ${c.currentRound} of ${c.roundCount} is on`;
   if (c.status === 'not_started') return 'Prize rounds start soon';
+  if (c.status === 'between') return `Prize round ${c.nextRound} starts soon`;
   return 'Prize rounds are over';
 }
 
@@ -330,6 +334,7 @@ function revealLine(event) {
 function contestLine(c, nowMs) {
   if (c.status === 'running') return `Round ${c.currentRound} of ${c.roundCount} · ${clock(c.roundEndsAt - nowMs)} left`;
   if (c.status === 'not_started') return 'Prize rounds haven’t started yet';
+  if (c.status === 'between') return `Round ${c.nextRound} of ${c.roundCount} starts soon`;
   return 'Prize rounds are over';
 }
 
@@ -416,13 +421,19 @@ function renderEventMain(initialEvent) {
     const c = state.event.contest;
     if (!c.startedAt) return c;
     const t = now();
-    const cur = c.rounds.find((r) => t >= r.startsAt && t < r.endsAt);
+    const rounds = c.rounds.map((r) => ({
+      ...r,
+      status: r.startsAt == null ? 'waiting' : t < r.startsAt ? 'upcoming' : t < r.endsAt ? 'open' : 'closed',
+    }));
+    const cur = rounds.find((r) => r.status === 'open');
+    const next = cur ? null : rounds.find((r) => r.status === 'waiting' || r.status === 'upcoming');
     return {
       ...c,
-      status: cur ? 'running' : t < c.startedAt ? 'not_started' : 'finished',
+      status: cur ? 'running' : next ? 'between' : 'finished',
       currentRound: cur ? cur.round : null,
       roundEndsAt: cur ? cur.endsAt : null,
-      rounds: c.rounds.map((r) => ({ ...r, status: t < r.startsAt ? 'upcoming' : t < r.endsAt ? 'open' : 'closed' })),
+      nextRound: next ? next.round : null,
+      rounds,
     };
   }
   let lastRound = contestNow().currentRound;
@@ -540,8 +551,7 @@ function renderEventMain(initialEvent) {
     const fallback = !Camera.supported || state.cameraError;
     body.innerHTML = `
     <section class="cam">
-      <div class="contest-bar" aria-live="polite"></div>
-      <div class="vf-wrap"><div class="viewfinder">
+      <div class="viewfinder">
         <video playsinline muted autoplay></video>
         <div class="vf-frame"></div>
         <div class="flash"></div>
@@ -552,18 +562,24 @@ function renderEventMain(initialEvent) {
               )}</p><button class="btn primary" data-act="native">${icon('camera')} Open camera</button></div>`
             : ''
         }
-        <div class="counter" aria-live="polite"></div>
-      </div></div>
-      <div class="cam-controls">
-        <button class="last-shot" data-act="album" aria-label="Open album"></button>
-        <button class="shutter" data-act="shoot" aria-label="Take photo"><span></span></button>
-        <div class="side">
-          <button class="icon-btn dark" data-act="torch" aria-label="Flash" hidden>${icon('bolt')}</button>
-          <button class="icon-btn dark" data-act="flip" aria-label="Switch camera">${icon('flip')}</button>
+        <div class="vf-top">
+          <div class="contest-bar" aria-live="polite"></div>
+          <div class="counter" aria-live="polite"></div>
         </div>
       </div>
-      <div class="cam-extra">
-        <button class="link-btn" data-act="library" hidden>${icon('image')} Add from camera roll</button>
+      <div class="cam-bottom">
+        <div class="cam-extra"></div>
+        <div class="cam-controls">
+          <div class="side left">
+            <button class="last-shot" data-act="album" aria-label="Open album"></button>
+            <button class="icon-btn dark" data-act="library" aria-label="Add from camera roll" title="Add from camera roll" hidden>${icon('image')}</button>
+          </div>
+          <button class="shutter" data-act="shoot" aria-label="Take photo"><span></span></button>
+          <div class="side">
+            <button class="icon-btn dark" data-act="torch" aria-label="Flash" hidden>${icon('bolt')}</button>
+            <button class="icon-btn dark" data-act="flip" aria-label="Switch camera">${icon('flip')}</button>
+          </div>
+        </div>
       </div>
       <input type="file" accept="image/*" capture="environment" data-input="native" hidden />
       <input type="file" accept="image/*" multiple data-input="library" hidden />
@@ -663,6 +679,8 @@ function renderEventMain(initialEvent) {
               <div class="cb-entries"><span>Host — not in the draw</span></div>`;
     } else if (c.status === 'not_started') {
       html = `<div class="cb-main">🎄 Prize rounds start soon — warm up!</div>`;
+    } else if (c.status === 'between') {
+      html = `<div class="cb-main">🎁 Round ${c.nextRound} of ${c.roundCount} starts soon — keep shooting for the TV!</div>`;
     } else {
       html = `<div class="cb-main">Prize rounds are over — keep shooting for the TV!</div>`;
     }
@@ -938,6 +956,10 @@ function renderEventMain(initialEvent) {
     const c = contestNow();
     const e = state.event;
     const entrants = e.entrants || {};
+    const autoLine = `<label class="toggle compact"><input type="checkbox" data-act="auto" ${c.autoAdvance ? 'checked' : ''}/>
+        <span><b>Start rounds automatically</b><small>${
+          c.autoAdvance ? 'Each round starts the moment the last one ends.' : 'Off — you tap Start for each round.'
+        }</small></span></label>`;
     let hero;
     if (c.status === 'not_started') {
       hero = `<div class="card prize-hero">
@@ -946,7 +968,20 @@ function renderEventMain(initialEvent) {
         <p class="muted">Every photo uploaded during a round is an entry, up to <b>${c.maxEntries}</b> per person.
           You draw each winner after the round closes. Each prize someone wins halves their odds in later draws. Hosts aren’t in the draw.</p>
         <button class="btn primary big" data-act="start">${icon('trophy')} Start round 1</button>
+        ${autoLine}
         <button class="link-btn" data-act="edit">Change rounds or entries</button>
+      </div>`;
+    } else if (c.status === 'between') {
+      const prev = c.rounds[c.nextRound - 2];
+      const needsDraw = prev && prev.status === 'closed' && !prev.winner && sumEntries(entrants[prev.round] || []);
+      hero = `<div class="card prize-hero">
+        <p class="eyebrow">Between rounds</p>
+        <h2>Round ${c.nextRound} of ${c.roundCount} is next</h2>
+        <p class="muted">${
+          needsDraw ? `Round ${prev.round} is closed — draw its winner below, then start the next round when you’re ready.` : 'Start the next round when the room is ready.'
+        } Photos still go to the TV in the meantime, but don’t count as entries.</p>
+        <button class="btn primary big" data-act="start">${icon('trophy')} Start round ${c.nextRound}</button>
+        ${autoLine}
       </div>`;
     } else if (c.status === 'running') {
       const list = [...(entrants[c.currentRound] || [])].sort((a, b) => b.entries - a.entries || a.name.localeCompare(b.name));
@@ -954,6 +989,7 @@ function renderEventMain(initialEvent) {
         <p class="eyebrow"><span class="dot"></span> Round ${c.currentRound} of ${c.roundCount} is open</p>
         <h2 class="countdown">${esc(clock(c.roundEndsAt - now()))}</h2>
         <p class="muted">${sumEntries(list)} entries from ${list.length} ${list.length === 1 ? 'guest' : 'guests'} so far</p>
+        ${c.currentRound < c.roundCount ? autoLine : ''}
         ${
           list.length
             ? `<ul class="entrants">${list
@@ -976,7 +1012,8 @@ function renderEventMain(initialEvent) {
         const list = entrants[r.round] || [];
         const total = sumEntries(list);
         let right;
-        if (r.status === 'upcoming') right = `<span class="muted small">starts ${esc(fmtTime(r.startsAt))}</span>`;
+        if (r.status === 'waiting') right = `<span class="muted small">${r.round === c.nextRound ? 'Up next' : 'Not started'}</span>`;
+        else if (r.status === 'upcoming') right = `<span class="muted small">starts ${esc(fmtTime(r.startsAt))}</span>`;
         else if (r.status === 'open') right = `<span class="pill live">Open</span>`;
         else if (r.winner) {
           right = `<div class="winner"><b>🏆 ${esc(r.winner.name)}</b>
@@ -986,8 +1023,12 @@ function renderEventMain(initialEvent) {
         else right = `<span class="muted small">No entries</span>`;
         return `<li class="round-row ${r.status}">
           <div class="rr-left"><b>Round ${r.round}</b>
-            <small>${esc(fmtTime(r.startsAt))}–${esc(fmtTime(r.endsAt))}${
-              r.status === 'upcoming' ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'} · ${list.length} ${list.length === 1 ? 'guest' : 'guests'}`
+            <small>${
+              r.status === 'waiting'
+                ? `${c.roundMinutes} min`
+                : `${esc(fmtTime(r.startsAt))}–${esc(fmtTime(r.endsAt))}${
+                    r.status === 'upcoming' ? '' : ` · ${total} ${total === 1 ? 'entry' : 'entries'} · ${list.length} ${list.length === 1 ? 'guest' : 'guests'}`
+                  }`
             }</small></div>
           <div class="rr-right">${right}</div></li>`;
       })
@@ -1015,7 +1056,7 @@ function renderEventMain(initialEvent) {
       ${
         c.status !== 'not_started'
           ? `<div class="row prize-tools">
-              ${c.status === 'running' ? `<button class="btn ghost small" data-act="add-round">${icon('plus')} Add a round</button>` : ''}
+              ${c.status === 'running' || c.status === 'between' ? `<button class="btn ghost small" data-act="add-round">${icon('plus')} Add a round</button>` : ''}
               <button class="btn ghost small" data-act="edit">Entry settings</button>
               <button class="btn ghost small danger-text" data-act="reset">Reset rounds</button>
             </div>`
@@ -1044,12 +1085,27 @@ function renderEventMain(initialEvent) {
         toast(err.message, 'error');
       }
     });
+    act('[data-act=auto]', async (ev) => {
+      const on = ev.target.checked;
+      try {
+        state.event = { ...state.event, ...(await api.updateEvent(eventId, { autoAdvance: on })) };
+        toast(on ? 'Rounds will start automatically' : 'You’ll start each round yourself');
+        renderPrizes();
+      } catch (err) {
+        ev.target.checked = !on;
+        toast(err.message, 'error');
+      }
+    });
     act('[data-act=start]', async (ev) => {
-      if (!(await confirmDialog(`Start round 1 now? ${c.roundCount} rounds of ${c.roundMinutes} minutes will run back-to-back.`, { confirmLabel: 'Start', danger: false }))) return;
-      ev.target.disabled = true;
+      const btn = ev.currentTarget; // currentTarget is gone after the await below
+      const n = c.nextRound || 1;
+      const rest = c.roundCount - n + 1;
+      const how = c.autoAdvance && rest > 1 ? ` The other ${rest - 1} will follow back-to-back.` : '';
+      if (!(await confirmDialog(`Start round ${n} now? It runs for ${c.roundMinutes} minutes.${how}`, { confirmLabel: 'Start', danger: false }))) return;
+      btn.disabled = true;
       try {
         state.event = { ...state.event, ...(await api.startContest(eventId)) };
-        toast('🎄 Round 1 is on!');
+        toast(`🎄 Round ${n} is on!`);
         await refreshEvent();
       } catch (err) {
         toast(err.message, 'error');
@@ -1278,8 +1334,13 @@ function openSettings(event, onSaved) {
             : 'Max entries is per person, per round.'
         }</p>
       </fieldset>
+      <label class="toggle"><input type="checkbox" name="autoAdvance" ${c.autoAdvance ? 'checked' : ''}/>
+        <span><b>Start rounds automatically</b><small>Off: you tap Start for each round. On: the next round starts the moment the current one ends.</small></span></label>
       <label class="toggle"><input type="checkbox" name="allowLibrary" ${event.allowLibrary ? 'checked' : ''}/>
         <span><b>Allow camera-roll uploads</b><small>They count as entries too.</small></span></label>
+      <label class="field"><span>Short link for the TV <small class="muted">(optional)</small></span>
+        <input name="shortUrl" maxlength="200" value="${esc(event.shortUrl || '')}" placeholder="e.g. bit.ly/LeiAlohaXmas" autocapitalize="off" spellcheck="false" inputmode="url" />
+        <small class="hint">Shown big on the TV so guests can type it. Point it at <b class="mono">${esc(location.origin)}/${esc(event.id)}</b>. Leave empty to show that address instead.</small></label>
       <label class="toggle"><input type="checkbox" name="filmLook" ${event.filmLook ? 'checked' : ''}/>
         <span><b>Film look</b><small>Applies to new in-app shots.</small></span></label>
       ${
@@ -1304,6 +1365,8 @@ function openSettings(event, onSaved) {
             maxEntries: Number(form.maxEntries.value) || c.maxEntries,
             filmLook: form.filmLook.checked,
             allowLibrary: form.allowLibrary.checked,
+            autoAdvance: form.autoAdvance.checked,
+            shortUrl: form.shortUrl.value.trim(),
           };
           if (!started) body.roundMinutes = Number(form.roundMinutes.value) || c.roundMinutes;
           if (form.revealNow?.checked) body.revealAt = null;
@@ -1333,5 +1396,9 @@ function openSettings(event, onSaved) {
     },
   );
 }
+
+// Keep the page at its normal size: no pinch zoom (iOS ignores user-scalable=no).
+// Double-tap zoom is off via `touch-action: manipulation` in the CSS, so fast shutter taps still count.
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
 route();

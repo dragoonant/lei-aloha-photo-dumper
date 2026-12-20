@@ -4,9 +4,10 @@ Guests scan a QR code, type their name, and shoot photos from their phone's brow
 
 ## How the game works
 
-- The host taps **Start** and the rounds run back-to-back. The default is **4 rounds of 15 minutes**.
+- The host taps **Start round 1** on their phone. The default is **4 rounds of 15 minutes**.
+- **Rounds are manual by default:** after each round closes, the host draws the winner and taps **Start round 2** when the room is ready. Turn on **Start rounds automatically** (when creating the event, in settings, or on the Prizes tab) to have each round start the moment the last one ends.
 - Each photo a guest uploads during a round is one entry, up to **5 per person per round**. Camera-roll photos count too. Entries don't carry over between rounds.
-- When a round closes, the host taps **Draw winner** on their phone. The TV plays a slot-machine reveal, then shows the winner's name and their winning photo.
+- When a round closes, the host taps **Draw winner** on their phone. The TV plays a slot-machine reveal that cycles through the name of **everyone who has played** (with a drumroll), then lands on the winner and shows their winning photo.
 - Odds are proportional to entries, and **each prize already won halves a person's odds**: weight = entries × 0.5^(prizes won).
 - If the winner isn't around, **Redraw** skips them for that round.
 - The host isn't in the draw.
@@ -29,6 +30,8 @@ The TV is its own app at **`/tv`**, and guests never see a link to it. On the la
 1. Go to `https://<your-site>/tv`.
 2. Enter the **TV code** from the host's **Prizes** tab, e.g. `R4A5-SHBZ`. The host can also tap **Copy TV link** and send `/tv/<code>` to the laptop.
 3. Click once to go full screen.
+
+The TV shows a QR code and an address guests can type. By default that's `<your-site>/<event code>`, a short link that jumps straight to the event. For something even easier to type, create a link (e.g. with bit.ly) pointing at that address and enter it under **Settings → Short link for the TV**; the TV then shows it instead. Renaming the Railway domain (Settings → Networking) to something like `leialoha.up.railway.app` shortens every link too.
 
 The laptop remembers the pairing across reloads.
 
@@ -59,7 +62,7 @@ The laptop remembers the pairing across reloads.
 
 ## Other features
 
-- **In-browser camera:** 3:4 viewfinder, front/back switch, torch on supported phones. An optional film look adds warm tones, grain and a date stamp.
+- **In-browser camera:** a 3:4 viewfinder as wide as the phone, with the round bar and shutter floating over it on short screens; front/back switch, torch on supported phones. Pinch and double-tap zoom are turned off so the page stays put. An optional film look adds warm tones, grain and a date stamp.
 - **Unreliable Wi-Fi:** uploads queue and retry. Note that a photo counts toward the round in which the server *receives* it.
 - **Invites:** QR code, short code, share sheet, or a printable table card.
 - **Album:** filter by person, full-screen viewer, and download everything as a `.zip`.
@@ -118,7 +121,7 @@ test/              node:test API tests
 - **Images are processed on the phone.** Each shot is cropped, resized to at most 2048 px, run through the optional film look, and encoded as a JPEG plus a 480 px thumbnail before upload. The server only stores files, so it needs no native image libraries.
 - **The reveal is enforced on the server.** Photo lists and image files are only served after `reveal_at`, or to the host.
 - **The draw runs on the server** with a cryptographic RNG, and the result is stored. The TV and phones learn about it by polling (every 2.5 s on the TV, 6 s on phones). Each draw records the winner's entries and their chance at that moment.
-- **Rounds are fixed time windows** from the start time. Each photo is tagged with its round when it arrives, so round length is locked once the rounds start.
+- **Rounds are time windows** that start when the host taps Start (or, in automatic mode, when the previous round ends). The server stores each round's start time. Each photo is tagged with its round when it arrives, so round length is locked once the rounds start, and photos taken between rounds aren't entries.
 
 ## Not built yet / ideas
 
