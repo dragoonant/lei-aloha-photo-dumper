@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photodump-test-'));
 process.env.DATA_DIR = tmp;
+process.env.ADMIN_KEY = 'test-admin-key-0123456789';
 
 const db = require('../db');
 const { app } = require('../server');
@@ -452,4 +453,16 @@ test('short link: /CODE redirects and host can set a custom link', async () => {
   assert.equal(set.json.shortUrl, 'https://bit.ly/LeiAloha');
   const cleared = await call('PATCH', `/api/events/${id}`, { headers: host, body: { shortUrl: '' } });
   assert.equal(cleared.json.shortUrl, null);
+});
+
+test('host recovery: /admin needs ADMIN_KEY and gives host links', async () => {
+  const { id } = await contestSetup();
+  assert.equal((await fetch(`${base}/admin`)).status, 200);
+  const bad = await fetch(`${base}/admin`, { method: 'POST', body: new URLSearchParams({ key: 'wrong-key-123456' }) });
+  assert.equal(bad.status, 403);
+  const ok = await fetch(`${base}/admin`, { method: 'POST', body: new URLSearchParams({ key: process.env.ADMIN_KEY }) });
+  assert.equal(ok.status, 200);
+  const html = await ok.text();
+  const token = db.getEvent(id).host_token;
+  assert.ok(html.includes(`/e/${id}#host=${token}`));
 });

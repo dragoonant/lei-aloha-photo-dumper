@@ -558,6 +558,48 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// ---------- host recovery ----------
+// Lost the host link? Set ADMIN_KEY (12+ characters) in the server's environment, then
+// open /admin and enter it to get a host link for any event. Without ADMIN_KEY, /admin is off.
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+function adminPage(body) {
+  return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" /><title>Host recovery · Lei Aloha Photo Game</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; background: #fbf7f0; color: #2b1d14; margin: 0; padding: 24px 16px; }
+    main { max-width: 520px; margin: 0 auto; }
+    h1 { font-family: Georgia, serif; }
+    input { font: inherit; width: 100%; padding: 12px; border: 1px solid #d8c8b6; border-radius: 10px; box-sizing: border-box; }
+    button, .btn { font: inherit; font-weight: 700; display: inline-block; margin-top: 12px; padding: 10px 18px; border: 0; border-radius: 999px; background: #c8302c; color: #fff; text-decoration: none; cursor: pointer; }
+    li { margin: 14px 0; padding: 12px 14px; background: #fff; border-radius: 12px; list-style: none; }
+    ul { padding: 0; } small { color: #7a6656; } .err { color: #b3321f; }
+  </style></head><body><main><h1>Host recovery</h1>${body}</main></body></html>`;
+}
+const adminForm = (msg = '') => adminPage(`${msg}<p>Enter the admin key set in the server’s <code>ADMIN_KEY</code> variable.</p>
+  <form method="post" action="/admin"><input type="password" name="key" autocomplete="current-password" required autofocus />
+  <button type="submit">Show my events</button></form>`);
+app.get('/admin', (req, res) => {
+  if (ADMIN_KEY.length < 12) return res.status(404).send(adminPage('<p>Host recovery is turned off. Set an <code>ADMIN_KEY</code> variable (12+ characters) on the server to turn it on.</p>'));
+  res.set('Cache-Control', 'no-store').send(adminForm());
+});
+app.post('/admin', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+  if (ADMIN_KEY.length < 12) return res.status(404).send(adminPage('<p>Host recovery is turned off.</p>'));
+  res.set('Cache-Control', 'no-store');
+  if (!safeEqual(String(req.body.key || ''), ADMIN_KEY)) {
+    await new Promise((r) => setTimeout(r, 1500)); // slow down guessing
+    return res.status(403).send(adminForm('<p class="err">That key isn’t right.</p>'));
+  }
+  const events = db.listEvents();
+  const list = events
+    .map(
+      (e) => `<li><b>${escHtml(e.name)}</b> <small>· code ${escHtml(e.id)} · created ${escHtml(new Date(e.created_at).toLocaleString('en-US', { timeZone: 'Pacific/Honolulu' }))} HST</small><br />
+      <a class="btn" href="/e/${escHtml(e.id)}#host=${escHtml(e.host_token)}">Open as host</a></li>`,
+    )
+    .join('');
+  res.send(adminPage(events.length ? `<p>Tap <b>Open as host</b> on this phone to get the host controls (settings, Prizes tab, TV code). Don’t share this page.</p><ul>${list}</ul>` : '<p>No events yet.</p>'));
+});
+
 // ---------- static + SPA ----------
 
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));

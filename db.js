@@ -106,6 +106,7 @@ function init(file) {
 
   Object.assign(q, {
     getEvent: db.prepare('SELECT * FROM events WHERE id = ?'),
+    listEvents: db.prepare('SELECT id, name, host_token, created_at FROM events ORDER BY created_at DESC'),
     insertEvent: db.prepare(`
       INSERT INTO events (id, name, host_token, reveal_at, shots_per_guest, allow_library, film_look,
                           round_minutes, round_count, max_entries, tv_code, auto_advance, auto_since, created_at)
@@ -186,6 +187,7 @@ module.exports = {
   tx,
 
   getEvent: (id) => q.getEvent.get(id),
+  listEvents: () => q.listEvents.all(),
   getEventByTvCode: (code) => q.getEventByTvCode.get(code),
   createEvent(e) {
     q.insertEvent.run({

@@ -60,6 +60,13 @@ The laptop remembers the pairing across reloads.
 
 **What the TV code can do:** it only reads the slideshow feed, with no host powers. If it leaks, the host taps **New code**, and any screen using the old code drops back to the pairing screen.
 
+## Lost the host link?
+
+The host controls live in the browser that created the event. To get them on another phone (or after clearing the browser):
+
+- **From the host's phone:** Share → **Host link** → Copy, and open that link on the other device.
+- **If no device has it:** in Railway, add a variable `ADMIN_KEY` set to a long secret (12+ characters), click **Deploy**, then open `https://<your-site>/admin`, enter the key, and tap **Open as host** next to your event. Without `ADMIN_KEY`, `/admin` is turned off.
+
 ## Other features
 
 - **In-browser camera:** a 3:4 viewfinder as wide as the phone, with the round bar and shutter floating over it on short screens; front/back switch, torch on supported phones. Pinch and double-tap zoom are turned off so the page stays put. An optional film look adds warm tones, grain and a date stamp.
