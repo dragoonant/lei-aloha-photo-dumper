@@ -7,7 +7,7 @@ Guests scan a QR code, type their name, and shoot photos from their phone's brow
 - The host taps **Start round 1** on their phone. The default is **4 rounds of 15 minutes**.
 - **Rounds are manual by default:** after each round closes, the host draws the winner and taps **Start round 2** when the room is ready. Turn on **Start rounds automatically** (when creating the event, in settings, or on the Prizes tab) to have each round start the moment the last one ends.
 - Each photo a guest uploads during a round is one entry, up to **5 per person per round**. Camera-roll photos count too. Entries don't carry over between rounds.
-- When a round closes, the host taps **Draw winner** on their phone. The TV plays a slot-machine reveal that cycles through the name of **everyone who has played** (with a drumroll), then lands on the winner and shows their winning photo.
+- When a round closes, the host taps **Draw winner** on their phone. The TV plays a 3-second slot-machine reveal with a drumroll that flashes through the names of **everyone who has played** (up to about 135 names), then lands on the winner and shows their winning photo.
 - Odds are proportional to entries, and **each prize already won halves a person's odds**: weight = entries × 0.5^(prizes won).
 - If the winner isn't around, **Redraw** skips them for that round.
 - The host isn't in the draw.
@@ -64,7 +64,7 @@ The laptop remembers the pairing across reloads.
 
 - **In-browser camera:** a 3:4 viewfinder as wide as the phone, with the round bar and shutter floating over it on short screens; front/back switch, torch on supported phones. Pinch and double-tap zoom are turned off so the page stays put. An optional film look adds warm tones, grain and a date stamp.
 - **Unreliable Wi-Fi:** uploads queue and retry. Note that a photo counts toward the round in which the server *receives* it.
-- **Invites:** QR code, short code, share sheet, or a printable table card.
+- **Invites:** QR code, short code, share sheet, or a printable table card (Share → Print table card). The card prints two pages: the QR code and address on the front, and a "How to play" guide on the back (game rules, using the camera, saving photos from the album, troubleshooting).
 - **Album:** filter by person, full-screen viewer, and download everything as a `.zip`.
 - **Legacy features** still in the API: shot limits and "develop later" reveal times. The prize-round setup turns them off by default because the TV needs photos visible immediately.
 

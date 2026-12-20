@@ -345,26 +345,33 @@ function shuffle(list) {
 
 /**
  * The reel of names the slot shows, and how long each stays up.
- * Every player appears at least once (in random order), the winner lands last,
- * and the spin slows over the final names. Bigger parties spin a little longer.
+ * The whole spin (and the drumroll) lasts SPIN_MS. As many players as fit flash by
+ * in random order, then the last few slow down and the winner lands last.
  */
+const SPIN_MS = 3000;
+const SPIN_TAIL = [70, 100, 140, 190, 260]; // the slowdown; the last one is the winner
+const SPIN_FASTEST = 17; // one screen refresh; anything quicker is never drawn
+const SPIN_READABLE = 40; // small parties cycle round again at this pace
+
 function spinPlan(players, winner) {
   const others = players.filter((n) => n.toLowerCase() !== winner.toLowerCase());
   const pool = others.length ? others : ['…'];
-  const MIN_TICKS = 32;
+  const tailSlots = SPIN_TAIL.length - 1;
+  const fastMs = SPIN_MS - SPIN_TAIL.reduce((a, b) => a + b, 0);
+  const most = Math.floor(fastMs / SPIN_FASTEST) + tailSlots;
+  const want = Math.min(most, Math.max(pool.length, Math.round(fastMs / SPIN_READABLE) + tailSlots));
   let names = shuffle(pool);
-  while (names.length < MIN_TICKS) {
-    let more = shuffle(pool);
-    if (more[0] === names[names.length - 1] && more.length > 1) more.push(more.shift());
+  while (names.length < want) {
+    const more = shuffle(pool);
+    if (more.length > 1 && more[0] === names[names.length - 1]) more.push(more.shift());
     names = names.concat(more);
   }
+  names = names.slice(0, want);
   names.push(winner);
-  const TAIL = [120, 160, 210, 270, 340, 430, 540, 680];
-  const tail = TAIL.slice(-Math.min(TAIL.length, names.length));
-  const body = names.length - tail.length;
-  // ~60ms a name, between 4.5s and 11s for the fast part (never quicker than 30ms a name).
-  const each = body ? Math.max(30, Math.min(11000, Math.max(4500, body * 60)) / body) : 0;
-  const delays = names.map((_, k) => (k < body ? each : tail[k - body]));
+  const fast = names.length - SPIN_TAIL.length;
+  const each = fast > 0 ? fastMs / fast : 0;
+  const tail = SPIN_TAIL.slice(-names.length);
+  const delays = names.map((_, k) => (k < names.length - tail.length ? each : tail[k - (names.length - tail.length)]));
   return { names, delays };
 }
 
@@ -519,7 +526,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function testReveal() {
-  sfx.drumroll(2500);
+  sfx.drumroll(SPIN_MS);
   setTimeout(() => {
     sfx.crash();
     sfx.tada();

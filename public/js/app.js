@@ -1288,6 +1288,9 @@ function openShare(event, { justCreated = false } = {}) {
 function printCard(event, link) {
   const w = window.open('', '_blank');
   if (!w) return toast('Allow pop-ups to print the card', 'error');
+  const c = event.contest;
+  const addr = event.shortUrl ? event.shortUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '') : `${location.host}/${event.id}`;
+  const rounds = `${c.roundCount} ${c.roundCount === 1 ? 'round' : 'rounds'} of ${c.roundMinutes} minutes`;
   w.document.write(`<!doctype html><html><head><title>${esc(event.name)} — table card</title>
   <style>
     @page { margin: 0.5in; }
@@ -1300,6 +1303,19 @@ function printCard(event, link) {
     img.lei { width: 130px; height: 130px; margin: 0 auto 8px; }
     .big { font-size: 22px; font-weight: 700; color: #c8302c; font-family: system-ui, sans-serif; }
     .small { color: #7a6656; font-size: 13px; }
+    .addr { font-size: 20px; font-weight: 700; font-family: system-ui, sans-serif; margin-top: 2px; }
+
+    .guide { break-before: page; page-break-before: always; text-align: left; max-width: 7in; margin: 0 auto; font-family: system-ui, sans-serif; }
+    .guide header { display: flex; align-items: center; gap: 14px; border-bottom: 3px dashed #c8302c; padding-bottom: 10px; margin-bottom: 14px; }
+    .guide header img { width: 64px; height: 64px; margin: 0; }
+    .guide header h2 { font-family: Georgia, serif; font-size: 26px; margin: 0; }
+    .guide header p { margin: 0; color: #7a6656; font-size: 14px; }
+    .cols { columns: 2; column-gap: 28px; }
+    section { break-inside: avoid; margin: 0 0 14px; }
+    h3 { font-family: Georgia, serif; font-size: 18px; color: #1f7a46; margin: 0 0 4px; }
+    ol, ul { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+    li { margin: 2px 0; }
+    .guide .foot { text-align: center; color: #7a6656; font-size: 12px; margin-top: 8px; border-top: 1px solid #e3d6c8; padding-top: 8px; }
   </style></head><body><div class="card">
     <img class="lei" src="${location.origin}/img/lei-aloha.svg" alt="Lei Aloha Photo Game" />
     <p class="big">🎄 Lei Aloha Photo Game 📸</p>
@@ -1308,10 +1324,67 @@ function printCard(event, link) {
     <img src="${location.origin}/api/events/${esc(event.id)}/qr.svg" onload="setTimeout(()=>print(),200)" />
     ${event.shotsPerGuest ? `<p>You get <b>${event.shotsPerGuest} shots</b>. Make them count!</p>` : ''}
     ${event.revealAt ? `<p>Photos develop ${esc(fmtWhen(event.revealAt))}.</p>` : ''}
-    <p class="small">${esc(link)}</p>
+    <p class="small">or type</p>
+    <p class="addr">${esc(addr)}</p>
+    <p class="small">How to play is on the back 🎁</p>
     <p class="small">presented by</p>
     <img class="logo" src="${location.origin}/img/oes-logo.png" alt="Order of the Eastern Star, Hawaii" />
-  </div></body></html>`);
+  </div>
+
+  <div class="guide">
+    <header>
+      <img src="${location.origin}/img/lei-aloha.svg" alt="" />
+      <div><h2>How to play</h2><p>${esc(event.name)} · Lei Aloha Photo Game</p></div>
+    </header>
+    <div class="cols">
+      <section>
+        <h3>🎟️ The game</h3>
+        <ul>
+          <li>There are <b>${esc(rounds)}</b>. The host announces when each round starts, and the timer shows on the TV and on your phone.</li>
+          <li>Every photo you upload during a round is <b>one entry</b> to win that round’s prize, up to <b>${c.maxEntries} entries per person per round</b>. Keep shooting after that — your photos still go up on the TV.</li>
+          ${event.allowLibrary ? '<li>Photos added from your camera roll count too — but new photos from the party only, please!</li>' : ''}
+          <li>Photos taken between rounds show on the TV but aren’t entries.</li>
+          <li>After each round, the winner is drawn live on the TV. If you win, your phone pops up “You won!” — come and claim your prize.</li>
+          <li>You can win more than once, but each prize you win halves your chances in later rounds.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>📸 Join and use the camera</h3>
+        <ol>
+          <li>Point your phone camera at the QR code and tap the link, or type <b>${esc(addr)}</b> in your browser. No app to install.</li>
+          <li>Type your name and tap <b>Start shooting</b>. Use the same name all night.</li>
+          <li>Allow camera access when your phone asks.</li>
+          <li>Tap the big <b>red button</b> to take a photo. It uploads by itself and appears on the TV.</li>
+          <li>The bar at the top shows the round, the time left and your entries (e.g. 3/5).</li>
+          <li><b>🔄</b> switches between front and back camera${event.allowLibrary ? '; <b>🖼️</b> adds photos from your camera roll' : ''}.</li>
+          <li>Tap the small square photo in the corner to open the album.</li>
+        </ol>
+      </section>
+      <section>
+        <h3>💾 Save photos from the album</h3>
+        <ol>
+          <li>Tap <b>Album</b> at the bottom of the screen.</li>
+          <li>Tap a name at the top to see just that person’s photos, or <b>Everyone</b> for all of them.</li>
+          <li>Tap a photo to view it big, then tap <b>Save</b>. On iPhone, if it opens in a new tab, press and hold the photo and choose <b>Save to Photos</b>.</li>
+          <li>Tap <b>All</b> to download every photo as one zip file (easiest on a computer). The album stays up for a little while after the party, so save your favorites soon.</li>
+        </ol>
+      </section>
+      <section>
+        <h3>🛠️ Having trouble?</h3>
+        <ul>
+          <li><b>Camera is black or won’t start:</b> allow camera access for this site in your browser settings (iPhone: Settings → Safari → Camera → Allow), then reload the page. Closing other camera apps helps too.</li>
+          <li><b>“Open camera” button instead of the live view:</b> it still works — it uses your phone’s own camera, and each photo still counts.</li>
+          <li><b>Photo didn’t show up yet:</b> keep the page open. Uploads wait and retry on bad Wi-Fi — the “uploading” pill disappears when they’re done.</li>
+          <li><b>Page looks stuck or odd:</b> reload the page. You stay signed in.</li>
+          <li><b>Closed the page or the phone locked:</b> scan the QR code again — you’ll be right back where you were.</li>
+          <li><b>Using a different phone?</b> Join with the same name — your photos stay, but entries count per phone.</li>
+          <li>Still stuck? Find the host — we’re happy to help!</li>
+        </ul>
+      </section>
+    </div>
+    <p class="foot">🌺 Mele Kalikimaka from the Order of the Eastern Star, Hawaii · Lei Aloha Photo Game 🎄</p>
+  </div>
+  </body></html>`);
   w.document.close();
 }
 
