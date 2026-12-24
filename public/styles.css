@@ -17,6 +17,8 @@
   --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: light;
 }
 
@@ -1716,4 +1718,111 @@ hr.candy {
   text-align: left;
   margin: 14px auto 4px;
   max-width: 360px;
+}
+
+/* ---------- camera held sideways ----------
+   Landscape gets a landscape (4:3) frame, so what you see fills the screen and is
+   exactly what gets saved. On phones the top bar is hidden, the tabs become a slim
+   rail on the left and the shutter column moves to the right, like a camera app. */
+@media (orientation: landscape) {
+  .viewfinder {
+    --fw: min(100cqw, 100cqh * 4 / 3, 900px);
+    width: var(--fw);
+    aspect-ratio: 4 / 3;
+    margin: max(0px, (100cqh - var(--fw) * 3 / 4) / 2) auto 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .event-shell[data-tab='camera'] {
+    grid-template-rows: 1fr;
+    grid-template-columns: auto 1fr;
+  }
+  .event-shell[data-tab='camera'] > .topbar {
+    display: none;
+  }
+  .event-shell[data-tab='camera'] > .tab-body {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .event-shell[data-tab='camera'] > .tabs {
+    grid-row: 1;
+    grid-column: 1;
+    grid-auto-flow: row;
+    grid-auto-rows: auto;
+    align-content: center;
+    gap: 6px;
+    width: calc(64px + var(--safe-l));
+    padding: 0 0 0 var(--safe-l);
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+  .event-shell[data-tab='camera'] > .tabs button {
+    padding: 8px 0;
+  }
+  .event-shell[data-tab='camera'] .upload-pill {
+    top: calc(10px + var(--safe-t));
+  }
+  body:has(.event-shell[data-tab='camera']) #toast {
+    bottom: calc(16px + var(--safe-b));
+  }
+
+  .cam {
+    --ctlw: calc(104px + var(--safe-r));
+  }
+  .viewfinder {
+    /* centre the frame in the space left of the shutter column; if it doesn't fit,
+       the column floats over the frame's right edge */
+    --fw: min(100cqw, 100cqh * 4 / 3);
+    margin: max(0px, (100cqh - var(--fw) * 3 / 4) / 2) 0 0 max(0px, (100cqw - var(--ctlw) - var(--fw)) / 2);
+  }
+  .vf-top {
+    right: 8px;
+    justify-items: start;
+  }
+  .vf-top .counter {
+    justify-self: end;
+  }
+  .cam-bottom {
+    left: auto;
+    top: 0;
+    width: var(--ctlw);
+    padding: 10px var(--safe-r) 10px 0;
+    background: linear-gradient(to right, transparent, rgb(0 0 0 / 0.55) 40%);
+    display: grid;
+  }
+  .cam-controls {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto 1fr;
+    justify-items: center;
+    height: 100%;
+    max-width: none;
+  }
+  .cam-controls .side,
+  .cam-controls .side.left {
+    flex-direction: column;
+    justify-self: center;
+    gap: 10px;
+  }
+  .cam-controls .side.left {
+    align-self: start;
+  }
+  .cam-controls .side:not(.left) {
+    align-self: end;
+  }
+  .cam-controls .last-shot {
+    width: 46px;
+    height: 46px;
+  }
+  .shutter {
+    width: 70px;
+    height: 70px;
+  }
+  .cam-extra {
+    position: absolute;
+    right: calc(100% + 8px);
+    bottom: 12px;
+    width: max-content;
+    max-width: 320px;
+    text-align: right;
+  }
 }

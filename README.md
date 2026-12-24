@@ -69,7 +69,7 @@ The host controls live in the browser that created the event. To get them on ano
 
 ## Other features
 
-- **In-browser camera:** a 3:4 viewfinder as wide as the phone, with the round bar and shutter floating over it on short screens; front/back switch, torch on supported phones. Pinch and double-tap zoom are turned off so the page stays put. An optional film look adds warm tones, grain and a date stamp.
+- **In-browser camera:** a 3:4 viewfinder as wide as the phone, with the round bar and shutter floating over it on short screens. Held sideways, it switches to a 4:3 landscape frame that fills the screen height, with the tabs as a rail on the left and the shutter on the right, and saves landscape photos; front/back switch, torch on supported phones. Pinch and double-tap zoom are turned off so the page stays put. An optional film look adds warm tones, grain and a date stamp.
 - **Unreliable Wi-Fi:** uploads queue and retry. Note that a photo counts toward the round in which the server *receives* it.
 - **Invites:** QR code, short code, share sheet, or a printable table card (Share → Print table card). The card prints two pages: the QR code and address on the front, and a "How to play" guide on the back (game rules, using the camera, saving photos from the album, troubleshooting).
 - **Album:** filter by person, full-screen viewer, and download everything as a `.zip`.
